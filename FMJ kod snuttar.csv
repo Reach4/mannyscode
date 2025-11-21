@@ -1,0 +1,2790 @@
+;;;;;;;;;;;
+5397;"FMJ – Ansök: AJAX + tjänster
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;18 oktober 2025 kl. 12:03;18 oktober 2025 kl. 12:03;;js;10;;Visa/dölj status för kodblock;
+;"document.addEventListener(""click"", function(e){
+  const btn = e.target.closest("".fmj-apply-btn"");
+  if (!btn) return;
+
+  e.preventDefault();
+
+  // Kontrollera om någon tjänst är ikryssad
+  const servicesBox = document.querySelector('#fmj-cart-services');
+  const checkedServices = servicesBox ? [...servicesBox.querySelectorAll('input[name=""fmj_services[]""]:checked')] : [];
+  const hasServices = checkedServices.length > 0;
+
+  // Samla värden
+  const productId = btn.dataset.productId || """";
+  const productTitle = document.querySelector("".product_title"")?.innerText || """";
+  const productSKU = document.querySelector("".sku"")?.innerText || """";
+  const nonceEl = servicesBox?.querySelector('input[name=""_fmj_services_nonce""]');
+  const nonce = nonceEl?.value || """";
+
+  // 🧠 Om tjänster är valda → använd ny AJAX endpoint
+  if (hasServices) {
+    const selectedServiceIds = checkedServices.map(cb => cb.value);
+
+    fetch(window.location.origin + '/?wc-ajax=fmj_add_license_with_services', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({
+        product_id: productId,
+        _fmj_services_nonce: nonce,
+        fmj_services: selectedServiceIds
+      })
+    })
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        // Uppdatera Woo fragment
+        jQuery(document.body).trigger('wc_fragment_refresh');
+        jQuery(document.body).trigger('updated_wc_div');
+        // Visa popup
+        if (window.elementorProFrontend?.modules?.popup){
+          elementorProFrontend.modules.popup.showPopup({ id: 4251 });
+        }
+      } else {
+        alert('Något gick fel: ' + (data.data?.msg || 'Okänt fel'));
+      }
+    })
+    .catch(err => {
+      console.error('FMJ Service AJAX-fel:', err);
+      alert('Tekniskt fel – kontakta support.');
+    });
+
+    return; // Stoppa vidare flöde
+  }
+
+  // ✅ Fallback: ingen tjänst vald → kör gamla flödet (visa bara popup)
+  if (window.elementorProFrontend?.modules?.popup){
+    elementorProFrontend.modules.popup.showPopup({ id: 4251 });
+  } else {
+    console.warn(""⚠️ Elementor Popup API kunde inte laddas."");
+    return;
+  }
+
+  // Debug: logga produkt
+  console.log(""🔔 Ansök (fallback) →"", {
+    productId: productId,
+    productTitle: productTitle,
+    productSKU: productSKU
+  });
+});";;;;;;;;;;
+5396;"FMJ – Add Services to License Product (safe patch)
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;18 oktober 2025 kl. 12:02;18 oktober 2025 kl. 12:02;;php;10;;Visa/dölj status för kodblock;
+;"// FMJ – PATCH: Lägg till tjänster även när produkten läggs via AJAX (ex. ansök-popup)
+add_action('wc_ajax_fmj_add_license_with_services', function() {
+    if (function_exists('wc_load_cart')) {
+        wc_load_cart();
+    }
+
+    $product_id = absint($_POST['product_id'] ?? 0);
+    if (!$product_id) wp_send_json_error(['msg' => 'Saknar produkt-ID']);
+
+    $product = wc_get_product($product_id);
+    if (!$product) wp_send_json_error(['msg' => 'Produkten finns inte']);
+
+    // Lägg till själva produkten (för licensflöde – quantity = 1)
+    $parent_key = WC()->cart->add_to_cart($product_id, 1, 0, [], [
+        'fmj_is_license_product' => true,
+    ]);
+
+    if (!$parent_key) {
+        wp_send_json_error(['msg' => 'Kunde inte lägga till huvudprodukten']);
+    }
+
+    // Hämta valda tjänster + nonce
+    $services = isset($_POST['fmj_services']) ? array_filter(array_map('intval', $_POST['fmj_services'])) : [];
+    $nonce    = $_POST['_fmj_services_nonce'] ?? '';
+
+    if ($services && wp_verify_nonce($nonce, 'fmj_services_nonce')) {
+        foreach ($services as $sid) {
+            $svc = wc_get_product($sid);
+            if (!$svc || !$svc->is_purchasable()) continue;
+
+            WC()->cart->add_to_cart($sid, 1, 0, [], [
+                'fmj_attached_to' => $parent_key,
+                'fmj_is_service'  => true,
+            ]);
+        }
+    }
+
+    WC()->cart->set_session();
+    wp_send_json_success(['msg' => 'Produkten + tjänster tillagda']);
+});";;;;;;;;;;
+5338;".woocommerce ul.product-categories li - Bild storlek
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;13 oktober 2025 kl. 13:23;13 oktober 2025 kl. 13:23;;css;10;;Visa/dölj status för kodblock;
+;".woocommerce ul.product-categories li img,
+.elementor-widget-wc-archive-products .woocommerce-loop-category__title + img,
+.elementor-widget-wc-product-categories .woocommerce-loop-category__title + img,
+.elementor-widget-wc-product-categories img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: block;
+}";;;;;;;;;;
+5153;"FMJ Produktmeta Styling
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidfot för hela webbplatsen;6 oktober 2025 kl. 17:29;6 oktober 2025 kl. 19:43;;css;10;;Visa/dölj status för kodblock;
+;"/* === FMJ Produktmeta — återställd stabil version utan avståndsändringar === */
+.product_meta {
+  font-family: var(--font-body, ""Montserrat"");
+  font-size: 0.6em;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-on-dark, #F3F3F3);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+}
+
+/* === UNIVERSAL FIX – alla etiketter i .product_meta ska bete sig lika === */
+.product_meta span,
+.product_meta strong,
+.product_meta .detail-label,
+.product_meta .posted_in {
+  font-family: var(--font-body, ""Montserrat"");
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+  font-size: clamp(0.65rem, 0.5vw + 0.5rem, 0.8rem);
+  color: var(--color-text-on-dark, #F3F3F3);
+}
+
+/* === DATA (SKU, kategori, varumärke, etc.) === */
+.product_meta .sku,
+.product_meta .detail-content,
+.product_meta .posted_in a {
+  font-family: var(--font-body, ""Montserrat"");
+  font-weight: 300;
+  font-size: clamp(1rem, 2vw + 0.5rem, 1.125rem);
+  text-transform: none;
+  line-height: 1.4;
+}
+
+/* === FLEXGRID LAYOUT === */
+.product_meta .detail-container,
+.product_meta .posted_in {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  gap: 0.5em;
+  line-height: 1.4;
+}
+
+/* === LABELS (Artikelnummer, Kategori, Varumärke) === */
+.product_meta .detail-label,
+.product_meta .posted_in strong {
+  font-weight: 700 !important;
+  color: var(--color-text-on-dark, #F3F3F3);
+  text-transform: uppercase;
+  margin: 0;
+  display: inline-block;
+}
+
+/* === LÄNKAR === */
+.product_meta a {
+  color: var(--color-accent, #C2AC38);
+  font-weight: 300;
+  transition: color 0.25s ease;
+}
+
+.product_meta a:hover {
+  color: #fff;
+}
+
+/* === STATISKA FÄLT (SKU m.m.) === */
+.product_meta .sku,
+.product_meta .detail-content:not(:has(a)) {
+  color: var(--color-text-on-dark, #F3F3F3);
+}
+
+/* === Jämnt vertikalt mellanrum === */
+.product_meta .detail-container:not(:last-child),
+.product_meta .posted_in:not(:last-child) {
+  margin-bottom: 0.25em;
+}
+";;;;;;;;;;
+5131;"Beställningar > Visa) Attribut + variation - FIX.
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;6 oktober 2025 kl. 03:32;13 oktober 2025 kl. 14:21;;php;10;;Visa/dölj status för kodblock;
+;"add_action('wp_head', function(){ ?>
+<style id=""fmj-order-view-style-v2"">
+/* ===== FMJ – Visa beställning (Mitt Konto > Beställningar > Visa) ===== */
+
+/* Behållaren */
+body.woocommerce-view-order .woocommerce-table--order-details .wc-item-meta {
+  display: block;
+  margin-top: .25em;
+  font-size: .7rem !important;
+  font-family: ""Montserrat"", sans-serif;
+  line-height: 1.3;
+  list-style: none;
+  padding: 0;
+}
+
+/* Etikett (t.ex. Färg:, Storlek:) */
+body.woocommerce-view-order .woocommerce-table--order-details .wc-item-meta strong.wc-item-meta-label {
+  display: inline-block;
+  margin: 0 0 0.1em 0;
+  padding-right: 0.35em; /* 🔹 Avstånd mellan label och värde */
+  font-weight: 600;
+  color: #4A90E2;
+  text-transform: uppercase;
+  letter-spacing: .3px;
+  vertical-align: middle;
+}
+
+/* Punkt framför attributnamn */
+body.woocommerce-view-order .woocommerce-table--order-details .wc-item-meta strong.wc-item-meta-label::before {
+  content: ""• "";
+  color: rgba(255,255,255,.4);
+  margin-right: .35em;
+}
+
+/* Värde (t.ex. Svart, 10) */
+body.woocommerce-view-order .woocommerce-table--order-details .wc-item-meta li {
+  display: block;
+  color: #F3F3F3;
+  font-weight: 500;
+  margin: 0 0 .25em 0;
+  line-height: 1.4;
+}
+
+/* Värdetext inline men med spacing */
+body.woocommerce-view-order .woocommerce-table--order-details .wc-item-meta li p {
+  display: inline;
+  margin: 0;
+  padding-left: 0.1em;
+  vertical-align: middle;
+}
+
+/* Produktnamn */
+body.woocommerce-view-order .woocommerce-table--order-details .product-name a {
+  font-family: ""Rajdhani"", sans-serif;
+  font-weight: 400;
+  font-size: 1.5rem;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: #D3C269;
+  line-height: 1.4;
+  text-decoration: none;
+  transition: color .2s ease;
+}
+body.woocommerce-view-order .woocommerce-table--order-details .product-name a:hover {
+  color: #F3F3F3;
+}
+
+/* Rensa Woo-standarder */
+body.woocommerce-view-order .woocommerce-table--order-details .wc-item-meta li,
+body.woocommerce-view-order .woocommerce-table--order-details .wc-item-meta strong.wc-item-meta-label {
+  background: none !important;
+  border: none !important;
+}
+</style>
+<?php });";;;;;;;;;;
+5128;".eael-product-variable. - global fix
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;6 oktober 2025 kl. 03:16;6 oktober 2025 kl. 03:16;;css;10;;Visa/dölj status för kodblock;
+;"/* ==========================================================
+   FMJ – Global fix för WooCommerce variation dropdowns
+   ========================================================== */
+
+/* Bas – ta bort systemutseende och sätt FMJ-standard */
+form.variations_form select {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-color: #20221C !important;
+  color: #F3F3F3 !important;
+  border: 1px solid rgba(211, 194, 105, 0.3) !important;
+  padding: 6px 10px !important;
+  font-family: ""Montserrat"", sans-serif !important;
+  font-size: 0.9rem !important;
+  border-radius: 0 !important;
+  transition: all 0.2s ease-in-out !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* Hover & Focus – låt det se identiskt ut (ingen färgförändring) */
+form.variations_form select:hover,
+form.variations_form select:focus {
+  background-color: #20221C !important;
+  color: #F3F3F3 !important;
+  border-color: #D3C269 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* Rensa eventuell hover på wrapper/tr-row */
+form.variations_form table.variations tr,
+form.variations_form table.variations tr:hover,
+form.variations_form table.variations tr:focus-within {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Neutralisera cellers bakgrund */
+form.variations_form table.variations td.value,
+form.variations_form table.variations td.value:hover,
+form.variations_form table.variations th.label,
+form.variations_form table.variations th.label:hover {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Liten spacing mellan label och select */
+form.variations_form table.variations th.label {
+  padding-bottom: 0.4em !important;
+}
+
+/* ""Rensa"" länken */
+form.variations_form a.reset_variations {
+  color: #D3C269 !important;
+  transition: color 0.2s ease-in-out !important;
+}
+form.variations_form a.reset_variations:hover {
+  color: #F3F3F3 !important;
+}";;;;;;;;;;
+5073;"FMJ – Beställningssammanfattning (Order Received) - Attribut + variation - FIX
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;6 oktober 2025 kl. 00:33;6 oktober 2025 kl. 03:31;;php;10;;Visa/dölj status för kodblock;
+;"add_action('wp_head', function(){ ?>
+<style id=""fmj-order-summary-v2"">
+/* ===== FMJ – Beställningssammanfattning (Order Received) ===== */
+
+/* Hela listan */
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25em 0.4em; /* vertikalt & horisontellt mellanrum */
+  margin-top: 0.35em;
+  padding: 0;
+  list-style: none;
+  font-family: ""Montserrat"", sans-serif;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #F3F3F3;
+}
+
+/* Varje attribut-rad */
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta li {
+  display: contents; /* gör att strong + p följer grid */
+  margin: 0;
+  padding: 0;
+}
+
+/* Etikett (t.ex. Färg:, Storlek:) */
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta strong.wc-item-meta-label {
+  font-weight: 600;
+  color: #4A90E2;
+  text-transform: uppercase;
+  letter-spacing: .3px;
+  position: relative;
+  padding-left: 0.8em;
+}
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta strong.wc-item-meta-label::before {
+  content: ""•"";
+  position: absolute;
+  left: 0;
+  color: rgba(255,255,255,0.4);
+}
+
+/* Värde (t.ex. Svart, 7, Syntetläder) */
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta p {
+  margin: 0;
+  color: #F3F3F3;
+  font-weight: 500;
+}
+
+/* Rensa Woo-defaults */
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta,
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta li,
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta strong,
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta p {
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+</style>
+<?php });";;;;;;;;;;
+4973;"FMJ – ATTRIBUTE + TITLE (Mini-cart + Cart + Checkout + Order
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;5 oktober 2025 kl. 13:34;6 oktober 2025 kl. 00:32;;php;10;;Visa/dölj status för kodblock;
+;"add_action('wp_head', function(){ ?>
+<style id=""fmj-attr-unified-v6"">
+/* ===== FMJ – ATTRIBUTE + TITLE (Mini-cart + Cart + Checkout + Order Summary) ===== */
+
+/* --- GEMENSAMT (Mini-cart / Cart / Checkout / Order Summary) --- */
+body .elementor-widget-woocommerce-menu-cart .elementor-menu-cart__product dl.variation,
+body.woocommerce-cart .woocommerce-cart-form .cart_item .product-name dl.variation,
+body.woocommerce-checkout .woocommerce-checkout-review-order-table .product-name dl.variation,
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta {
+  /* Grid för perfekt kolumnjustering */
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25em 0.35em; /* rad- och kolumnmellanrum */
+  margin-top: 0.25em;
+  font-size: 0.7rem !important;
+  font-family: ""Montserrat"", sans-serif;
+  line-height: 1.3;
+  list-style: none;
+  padding: 0;
+}
+
+/* --- Etikett (Färg:, Storlek:) --- */
+body .elementor-widget-woocommerce-menu-cart .elementor-menu-cart__product dl.variation dt,
+body.woocommerce-cart .woocommerce-cart-form .cart_item .product-name dl.variation dt,
+body.woocommerce-checkout .woocommerce-checkout-review-order-table .product-name dl.variation dt,
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta strong.wc-item-meta-label {
+  margin: 0;
+  padding: 0;
+  font-weight: 600;
+  color: #4A90E2;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+/* --- Värde (t.ex. Coyote Brown / Tan, 11) --- */
+body .elementor-widget-woocommerce-menu-cart .elementor-menu-cart__product dl.variation dd,
+body.woocommerce-cart .woocommerce-cart-form .cart_item .product-name dl.variation dd,
+body.woocommerce-checkout .woocommerce-checkout-review-order-table .product-name dl.variation dd,
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta li {
+  margin: 0;
+  padding: 0;
+  color: #F3F3F3;
+  font-weight: 500;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+body.woocommerce-cart .woocommerce-cart-form .cart_item .product-name dl.variation dd p,
+body.woocommerce-checkout .woocommerce-checkout-review-order-table .product-name dl.variation dd p {
+  display: inline;
+  margin: 0;
+}
+
+/* --- Produktitel (gemensamt överallt) --- */
+body .elementor-widget-woocommerce-menu-cart .elementor-menu-cart__product .product-name a,
+body.woocommerce-cart .woocommerce-cart-form .cart_item .product-name a,
+body.woocommerce-checkout .woocommerce-checkout-review-order-table .product-name a,
+body.woocommerce-order-received .woocommerce-table--order-details .product-name a {
+  font-family: ""Rajdhani"", sans-serif;
+  font-weight: 400;
+  font-size: 1.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #D3C269;
+  line-height: 1.4;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+body .elementor-widget-woocommerce-menu-cart .elementor-menu-cart__product .product-name a:hover,
+body.woocommerce-cart .woocommerce-cart-form .cart_item .product-name a:hover,
+body.woocommerce-checkout .woocommerce-checkout-review-order-table .product-name a:hover,
+body.woocommerce-order-received .woocommerce-table--order-details .product-name a:hover {
+  color: #F3F3F3;
+}
+
+/* --- Rensa oönskade Woo-styles --- */
+body .elementor-widget-woocommerce-menu-cart .elementor-menu-cart__product dl.variation dt,
+body .elementor-widget-woocommerce-menu-cart .elementor-menu-cart__product dl.variation dd,
+body.woocommerce-cart .woocommerce-cart-form .cart_item .product-name dl.variation dt,
+body.woocommerce-cart .woocommerce-cart-form .cart_item .product-name dl.variation dd,
+body.woocommerce-checkout .woocommerce-checkout-review-order-table .product-name dl.variation dt,
+body.woocommerce-checkout .woocommerce-checkout-review-order-table .product-name dl.variation dd,
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta li,
+body.woocommerce-order-received .woocommerce-table--order-details .wc-item-meta strong.wc-item-meta-label {
+  background: none !important;
+  border: none !important;
+}
+</style>
+<?php });
+";;;;;;;;;;
+4851;"Minikart storlek 1x5
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;4 oktober 2025 kl. 18:47;4 oktober 2025 kl. 18:55;;css;10;;Visa/dölj status för kodblock;
+;"/* FMJ – Mini Cart breddjustering */
+.elementor-menu-cart__main {
+  width: 550px !important;   /* 1.5x större */
+  max-width: 90vw;           /* säkerhet */
+  right: 0 !important;       /* säkerställ att den kommer från höger */
+  left: auto !important;
+}
+
+/* Mobil – fyller hela bredden */
+@media (max-width: 767px) {
+  .elementor-menu-cart__main {
+    width: 100% !important;
+  }
+}";;;;;;;;;;
+4732;"Byt ut rubriken för annan leveransadress med tydlig text och global styling
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;4 oktober 2025 kl. 00:32;4 oktober 2025 kl. 18:34;;css;10;;Visa/dölj status för kodblock;
+;"/* Byt ut rubriken för annan leveransadress med tydlig text och global styling */
+.woocommerce-shipping-fields > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--e-global-typography-h3-font-family, 'Rajdhani', sans-serif);
+  font-weight: 300; /* Byt till 300 om du vill ha tunnare */
+  font-size: var(--e-global-typography-h3-font-size, 16px);
+  color: var(--e-global-color-primary, #C2AC38);
+  margin-bottom: 16px;
+}
+
+/* Lägg till texten manuellt efter radion */
+.woocommerce-shipping-fields > h3::after {
+  content: ""Ange annan leveransadress"";
+}
+
+/* Gör själva checkboxen/radion snyggare och i linje */
+.woocommerce-shipping-fields input[type=""checkbox""],
+.woocommerce-shipping-fields input[type=""radio""] {
+  transform: scale(1.2);
+  margin: 0;
+}";;;;;;;;;;
+4672;"FMJ Licens Intake (adminavgift) - aktiverad. - FUNC - Copy
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Endast front-end;25 september 2025 kl. 21:21;25 september 2025 kl. 23:11;;php;10;;Visa/dölj status för kodblock;
+;"/**
+ * FMJ – Licensintag (Adminavgift + Ansökan)
+ */
+if ( ! defined('ABSPATH') ) exit;
+
+define('FMJ_LICENSE_POPUP_ID', 4251);       // popup för ansökan
+define('FMJ_ADMIN_FEE_PRODUCT_ID', 4576);   // produkt-ID för ""Administrationsavgift""
+
+/* -------------------------------------------------------------
+   1. Byt ut knappen på licensprodukter
+------------------------------------------------------------- */
+add_filter('woocommerce_product_single_add_to_cart_text', function($text){
+    global $product;
+    if ($product && fmj_is_license_product($product->get_id())) {
+        return 'Ansök om';
+    }
+    return $text;
+});
+
+add_filter('woocommerce_is_purchasable', function($purchasable, $product){
+    if ($product && fmj_is_license_product($product->get_id())) {
+        return false;
+    }
+    return $purchasable;
+}, 10, 2);
+
+add_shortcode('fmj_apply_button', function(){
+    global $product;
+    if (!$product) return '';
+    if (!fmj_is_license_product($product->get_id())) return '';
+    return '<button class=""fmj-apply-btn"" data-product-id=""'.esc_attr($product->get_id()).'"" type=""button"">Ansök om</button>';
+});
+
+/* -------------------------------------------------------------
+   2. Hjälpfunktion för att känna igen licensplikt
+------------------------------------------------------------- */
+function fmj_is_license_product($product_id){
+    if (!$product_id) return false;
+
+    if (function_exists('get_field')) {
+        $acf_flag = get_field('fmj_requires_application', $product_id);
+        if (!empty($acf_flag)) return true;
+    }
+
+    $terms = wc_get_product_terms($product_id, 'pa_licensstatus', ['fields' => 'slugs']);
+    if (!is_wp_error($terms) && in_array('licensplikt', $terms, true)) {
+        return true;
+    }
+
+    return false;
+}
+
+/* -------------------------------------------------------------
+   3. När formuläret skickas → skapa intake + lägg adminavgift
+------------------------------------------------------------- */
+add_action('elementor_pro/forms/new_record', function($record){
+    if ($record->get_form_settings('form_name') !== 'fmj_application') return;
+
+    if (function_exists('wc_load_cart') && !WC()->cart) {
+        wc_load_cart();
+    }
+
+    $fields = $record->get('fields');
+    $title  = sanitize_text_field($fields['produkt']['value'] ?? $fields['product_title']['value'] ?? 'Licensprodukt');
+    $sku    = sanitize_text_field($fields['product_sku']['value'] ?? '');
+
+    $product_id = $sku ? wc_get_product_id_by_sku($sku) : 0;
+    $product    = $product_id ? wc_get_product($product_id) : null;
+    if (!$product) return;
+
+    // Lägg adminavgift i varukorgen
+    $admin_price = round($product->get_price() * 0.2, 2);
+    $cart_item_key = WC()->cart->add_to_cart(FMJ_ADMIN_FEE_PRODUCT_ID, 1, 0, [], [
+        'linked_product_id'  => $product_id,
+        'license_intake_done'=> false,
+        'custom_name'        => 'Ansökan om '.$product->get_name()
+    ]);
+    if ($cart_item_key && isset(WC()->cart->cart_contents[$cart_item_key])){
+        WC()->cart->cart_contents[$cart_item_key]['data']->set_price($admin_price);
+        WC()->cart->set_session();
+    }
+
+    // Skapa intake-post
+    $intake_id = wp_insert_post([
+        'post_type'   => 'license_intake',
+        'post_title'  => 'Licensintake – '.$title,
+        'post_status' => 'draft', // ändrat från publish
+    ]);
+
+    foreach ($fields as $id => $field){
+        $val = is_array($field['value']) ? wp_json_encode($field['value']) : sanitize_textarea_field($field['value']);
+        update_post_meta($intake_id, sanitize_key($id), $val);
+    }
+
+    if (!empty($cart_item_key)) {
+        WC()->cart->cart_contents[$cart_item_key]['license_intake_id'] = $intake_id;
+        WC()->cart->set_session();
+    }
+}, 10, 2);
+
+/* -------------------------------------------------------------
+   4. CPT för Licensansökningar (admin – undermeny till Serviceintakes)
+------------------------------------------------------------- */
+add_action('init', function(){
+    register_post_type('license_intake', [
+        'labels' => [
+            'name'          => 'Licensansökningar',
+            'singular_name' => 'Licensansökan',
+            'menu_name'     => 'Licensansökningar',
+            'add_new'       => 'Lägg till ny',
+            'add_new_item'  => 'Lägg till licensansökan',
+            'edit_item'     => 'Redigera licensansökan',
+            'view_item'     => 'Visa licensansökan',
+            'all_items'     => 'Alla licensansökningar',
+        ],
+        'public'       => false,
+        'show_ui'      => true,
+        'supports'     => ['title','custom-fields'],
+        'show_in_menu' => 'edit.php?post_type=service_intake', // 👈 lägg under Serviceintakes
+    ]);
+});
+// Justera undermenyerna för Licenseintakes
+add_action('admin_menu', function(){
+
+    // Ta bort WordPress standard ""Add New"" för license_intake
+    remove_submenu_page(
+        'edit.php?post_type=service_intake',
+        'post-new.php?post_type=license_intake'
+    );
+
+    // Ta bort ev. standard ""All items""
+    remove_submenu_page(
+        'edit.php?post_type=service_intake',
+        'edit.php?post_type=license_intake'
+    );
+
+    // Lägg till korrekt ""Alla licensansökningar""
+    add_submenu_page(
+        'edit.php?post_type=service_intake',
+        'Alla licensansökningar',
+        'Alla licensansökningar',
+        'edit_posts',
+        'edit.php?post_type=license_intake',
+        null
+    );
+
+    // Lägg till ""Ny licensansökan"" längst ned
+    add_submenu_page(
+        'edit.php?post_type=service_intake',
+        'Ny licensansökan',
+        'Ny licensansökan',
+        'edit_posts',
+        'post-new.php?post_type=license_intake',
+        null,
+        99
+    );
+}, 20);
+
+/* -------------------------------------------------------------
+   5. Kolumner i adminlistan (E-post, Produkt, Order)
+------------------------------------------------------------- */
+add_filter('manage_license_intake_posts_columns', function($cols){
+    $new = [];
+    foreach ($cols as $k => $v){
+        $new[$k] = $v;
+        if ($k === 'title'){
+            $new['fmj_email']   = 'E-post';
+            $new['fmj_product'] = 'Produkt';
+            $new['fmj_order']   = 'Order';
+        }
+    }
+    return $new;
+});
+
+add_action('manage_license_intake_posts_custom_column', function($col, $post_id){
+    if ($col === 'fmj_email'){
+        echo esc_html(get_post_meta($post_id, 'email', true));
+    }
+    if ($col === 'fmj_product'){
+        $pid = (int) get_post_meta($post_id, 'linked_product_id', true);
+        if ($pid){
+            echo esc_html(get_the_title($pid));
+        } else {
+            echo esc_html(get_post_meta($post_id, 'product_title', true));
+        }
+    }
+    if ($col === 'fmj_order'){
+        $order_id = (int) get_post_meta($post_id, '_order_id', true);
+        if ($order_id){
+            echo '<a href=""'.esc_url(admin_url('post.php?post='.$order_id.'&action=edit')).'"">#'.$order_id.'</a>';
+        } else {
+            echo '–';
+        }
+    }
+}, 10, 2);
+
+/* -------------------------------------------------------------
+   6. Koppling mellan orderrad och intake
+------------------------------------------------------------- */
+add_action('woocommerce_checkout_create_order_line_item', function($item, $cart_item_key, $values){
+    if (!empty($values['license_intake_id'])){
+        $intake_id = (int)$values['license_intake_id'];
+        $order = $item->get_order();
+        if ($order){
+            update_post_meta($intake_id,'_order_id',$order->get_id());
+            update_post_meta($intake_id,'_order_item_id',$item->get_id());
+
+            // 🔑 Lägg till kopplingen på själva orderraden
+            $item->add_meta_data('_license_intake_id', $intake_id);
+
+            // Publicera intake när ordern finns
+            wp_update_post([
+                'ID'          => $intake_id,
+                'post_status' => 'publish'
+            ]);
+        }
+    }
+},10,3);
+
+add_action('woocommerce_after_order_itemmeta', function($item_id,$item){
+    $intake_id = $item->get_meta('_license_intake_id');
+    if ($intake_id){
+        echo '<p><a href=""'.esc_url(admin_url('post.php?post='.$intake_id.'&action=edit')).'"" target=""_blank"">Öppna licensansökan (#'.$intake_id.')</a></p>';
+    }
+},10,2);
+";;;;;;;;;;
+4661;"Lyssna på Elementor forms success - refresh cart - Part 3
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Site Wide Body;25 september 2025 kl. 20:10;25 september 2025 kl. 20:10;;js;10;;Visa/dölj status för kodblock;
+;"jQuery(function($){
+
+  // ---- helpers -------------------------------------------------
+  function fetchAndSwap(selector, after){
+    var url = window.location.href.split('#')[0];
+    // cache-bust så vi inte fastnar i proxy/cdn
+    url += (url.indexOf('?') > -1 ? '&' : '?') + 'fmj_reload=' + Date.now();
+
+    $.get(url, function(html){
+      var $fresh = $(html).find(selector);
+      if ($fresh.length){
+        $(selector).replaceWith($fresh);
+        if (typeof after === 'function') after();
+      }
+    });
+  }
+
+  let refreshQueued = false;
+  function refreshAll(){
+    if (refreshQueued) return;     // debounce
+    refreshQueued = true;
+
+    // 1) Mini-cart / header
+    $(document.body).trigger('wc_fragment_refresh');
+
+    // 2) Cart-tabell (om vi står på /cart/)
+    if ($('.woocommerce-cart-form').length){
+      fetchAndSwap('.woocommerce-cart-form', function(){
+        // ge Woo skripten en chans att rebind:a
+        $(document.body).trigger('updated_wc_div');
+      });
+    }
+    // 3) Cart-totals (högerkolumn)
+    if ($('.cart_totals').length){
+      fetchAndSwap('.cart_totals', function(){
+        $(document.body).trigger('updated_cart_totals');
+      });
+    }
+    // 4) Din servicebox
+    if ($('#fmj-cart-services').length){
+      fetchAndSwap('#fmj-cart-services');
+    }
+
+    // släpp spärren efter en liten stund
+    setTimeout(function(){ refreshQueued = false; }, 1200);
+  }
+
+  // ---- lyssnare ------------------------------------------------
+  // Begränsa (valfritt): fyll i Elementor-form-widgetens data-id om du vill
+  const ALLOWED_FORM_IDS = []; // t.ex. ['1a2b3c'] – lämna tom för att tillåta alla
+
+  // Elementor Pro – “submit_success” fires på själva form-elementet
+  $(document).on('submit_success', '.elementor-form', function(e){
+    const id = String($(this).data('id') || '');
+    if (ALLOWED_FORM_IDS.length && ALLOWED_FORM_IDS.indexOf(id) === -1) return;
+    console.log('✅ Elementor submit_success fångad', id);
+    refreshAll();
+  });
+
+  // Vissa setups triggar ett generiskt ""form_success"" – ta höjd för det också
+  $(document).on('form_success', function(){
+    console.log('✅ form_success fångad');
+    refreshAll();
+  });
+
+  // När popupen stängs (ifall formuläret ligger i en Elementor Popup)
+  $(document).on('elementor/popup/hide', function(_evt, popupId){
+    // Om du vill: kolla specifik popupId här innan refresh
+    refreshAll();
+  });
+
+  // När Woo självt uppdaterar korgen – uppdatera då bara serviceboxen igen
+  $(document.body).on('updated_wc_div updated_cart_totals wc_fragments_refreshed', function(){
+    if ($('#fmj-cart-services').length){
+      fetchAndSwap('#fmj-cart-services');
+    }
+  });
+
+});";;;;;;;;;;
+4656;"Lyssna på Elementor forms success - update cart - Part 2
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Site Wide Body;25 september 2025 kl. 19:53;25 september 2025 kl. 20:05;;js;10;;Visa/dölj status för kodblock;
+;"jQuery(function($){
+
+  function refreshServiceBox(){
+    console.log(""🔄 Uppdaterar fmj_service_box"");
+    var $box = $('#fmj-cart-services'); // befintlig wrapper
+    if($box.length){
+      $.ajax({
+        url: window.location.href,
+        type: 'GET',
+        success: function(data){
+          var $newContent = $(data).find('#fmj-cart-services').html();
+          if($newContent){
+            $box.html($newContent);
+          }
+        }
+      });
+    }
+  }
+
+  // 1) När Elementor-formuläret skickas (serviceintake)
+  $(document).on('form_success', function(e){
+  console.log(""✅ Form success fångad"");
+  // Uppdatera minicart
+  $(document.body).trigger('wc_fragment_refresh');
+  // Uppdatera cart-tabellen på /cart/
+  $(document.body).trigger('updated_wc_div');
+  // Uppdatera fmj_service_box
+  refreshServiceBox();
+});
+
+  // 2) När WooCommerce varukorgen uppdateras (t.ex. man tar bort en rad)
+  $(document.body).on('updated_wc_div updated_cart_totals wc_fragments_refreshed', function(){
+    refreshServiceBox();
+  });
+
+});";;;;;;;;;;
+4645;"FMJ – Service Intake (Standalone) - Copy
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;25 september 2025 kl. 23:10;25 september 2025 kl. 23:10;;php;10;;Visa/dölj status för kodblock;
+;"/**
+ * FMJ – Standalone Service Intake (VARUKORG + KASSA + MINICART)
+ */
+if ( ! defined('ABSPATH') ) exit;
+
+define('FMJ_SERVICE_CATEGORY_SLUG', 'tjanster'); // slug för produktkategorin ""Tjänster""
+define('FMJ_SERVICE_INTAKE_POPUP_ID', 3691);     // popup-ID (informativt)
+
+/* -------------------------------------------------------------
+   Hjälpare
+------------------------------------------------------------- */
+function fmj_is_service_product( $product_id ){
+    if ( ! $product_id ) return false;
+
+    $terms = get_the_terms( $product_id, 'product_cat' );
+    if ( $terms && ! is_wp_error($terms) ){
+        foreach ( $terms as $t ){
+            if ( $t->slug === FMJ_SERVICE_CATEGORY_SLUG ) return true;
+        }
+    }
+    return get_post_meta( $product_id, '_fmj_is_service', true ) === 'yes';
+}
+
+function fmj_is_standalone_service_cart_item( $cart_item ){
+    $p = $cart_item['data'] ?? null;
+    if ( ! $p ) return false;
+    if ( ! fmj_is_service_product( $p->get_id() ) ) return false;
+    return empty( $cart_item['service_attached'] ); // ej kopplad till en produkt
+}
+
+/* -------------------------------------------------------------
+   Varukorg: visa 1 rad per fristående tjänst
+------------------------------------------------------------- */
+add_action('woocommerce_after_cart_item_name','fmj_service_intake_row_ui',10,2);
+function fmj_service_intake_row_ui( $cart_item, $cart_item_key ){
+    if ( ! is_cart() ) return; // undvik minivarukorg här
+    if ( ! fmj_is_standalone_service_cart_item($cart_item) ) return;
+
+    $pid       = $cart_item['data']->get_id();
+    $intake_id = $cart_item['service_intake_id'] ?? 0;
+
+    if ( $intake_id ){
+        echo '<div class=""fmj-intake-status fmj-done"" style=""margin-top:6px;font-size:.9em;"">✅ Service-underlag ifyllt</div>';
+    } else {
+        echo '<button class=""fmj-intake-btn"" type=""button"" '.
+             'data-cart-key=""'.esc_attr($cart_item_key).'"" '.
+             'data-product-id=""'.esc_attr($pid).'"">Fyll i serviceuppgifter</button>';
+    }
+}
+
+/* -------------------------------------------------------------
+   Kassa: injicera knapp/✅ i radnamnet
+------------------------------------------------------------- */
+add_filter('woocommerce_cart_item_name','fmj_service_intake_row_ui_checkout',10,3);
+function fmj_service_intake_row_ui_checkout( $name, $cart_item, $cart_item_key ){
+    if ( ! is_checkout() ) return $name;
+    if ( ! fmj_is_standalone_service_cart_item($cart_item) ) return $name;
+
+    $pid       = $cart_item['data']->get_id();
+    $intake_id = $cart_item['service_intake_id'] ?? 0;
+
+    $addon = $intake_id
+      ? '<div class=""fmj-intake-status fmj-done"" style=""margin-top:6px;font-size:.9em;"">✅ Service-underlag ifyllt</div>'
+      : '<div><button class=""button fmj-intake-btn"" type=""button"" data-cart-key=""'.esc_attr($cart_item_key).'"" data-product-id=""'.esc_attr($pid).'"">Fyll i serviceuppgifter</button></div>';
+
+    return $name . $addon;
+}
+
+/* -------------------------------------------------------------
+   Minivarukorg: knapp/✅ under kvantitet
+------------------------------------------------------------- */
+add_filter('woocommerce_widget_cart_item_quantity','fmj_mini_cart_intake_btn',10,3);
+function fmj_mini_cart_intake_btn( $html, $cart_item, $cart_item_key ){
+    if ( ! fmj_is_standalone_service_cart_item($cart_item) ) return $html;
+
+    if ( empty($cart_item['service_intake_id']) ) {
+        $pid = $cart_item['data']->get_id();
+        $html .= '<br><button class=""fmj-intake-btn fmj-mini"" type=""button""'
+              .' data-cart-key=""'.esc_attr($cart_item_key).'""'
+              .' data-product-id=""'.esc_attr($pid).'"">Fyll i serviceuppgifter</button>';
+    } else {
+        $html .= '<br><span class=""fmj-intake-status fmj-done"">✅ Service-underlag ifyllt</span>';
+    }
+    return $html;
+}
+
+/* -------------------------------------------------------------
+   Visa liten info-rad på cart/checkout
+------------------------------------------------------------- */
+add_filter('woocommerce_get_item_data', function( $item_data, $cart_item ){
+    if ( ! empty($cart_item['service_intake_id']) ){
+        $item_data[] = ['name' => 'Service-intake', 'value' => '#' . intval($cart_item['service_intake_id'])];
+    }
+    return $item_data;
+}, 10, 2);
+
+/* -------------------------------------------------------------
+   Blockera betalning om intake saknas på fristående tjänst
+------------------------------------------------------------- */
+add_action('woocommerce_checkout_process', function(){
+    if ( ! WC()->cart || WC()->cart->is_empty() ) return;
+
+    foreach ( WC()->cart->get_cart() as $key => $item ){
+        if ( fmj_is_standalone_service_cart_item($item) && empty($item['service_intake_id']) ){
+            wc_add_notice('En fristående tjänst saknar serviceuppgifter. Klicka “Fyll i serviceuppgifter”.', 'error');
+            break;
+        }
+    }
+});
+
+/* -------------------------------------------------------------
+   Lägg intake-ID på orderraden
+------------------------------------------------------------- */
+add_action('woocommerce_checkout_create_order_line_item', function( $item, $cart_item_key, $values ){
+    $p = $values['data'] ?? null;
+    if ( $p && fmj_is_service_product($p->get_id()) && ! empty($values['service_intake_id']) ){
+        $intake_id = absint($values['service_intake_id']);
+        $item->add_meta_data('Service-intake', '#' . $intake_id);
+        $item->add_meta_data('_service_intake_id', $intake_id);
+    }
+}, 10, 3);
+
+/* -------------------------------------------------------------
+   Elementor Pro: hantera inskick direkt (ersätter webhook)
+------------------------------------------------------------- */
+add_action('elementor_pro/forms/new_record', function( $record, $handler ){
+    // Hämta fält (form_fields)
+    $fields = $record->get('fields');
+    if ( ! is_array($fields) ) return;
+
+    // Våra hidden-fält
+    $cart_key           = sanitize_text_field( $fields['cart_item_key']['value'] ?? '' );
+    $service_product_id = absint( $fields['service_product_id']['value'] ?? 0 );
+
+    // Skapa intake-post (även utan cart-koppling)
+    $user  = wp_get_current_user();
+    $title = sprintf(
+        'Intake – %s – %s',
+        $service_product_id ? get_the_title($service_product_id) : 'utan varukorg',
+        $user && $user->user_email ? $user->user_email : 'Gäst'
+    );
+
+    $intake_id = wp_insert_post([
+        'post_type'   => 'service_intake',
+        'post_title'  => $title,
+        'post_status' => 'publish',
+    ], true );
+
+    if ( is_wp_error($intake_id) ) return;
+
+    // Spara alla fält som meta (enkelt och läsbart)
+    foreach ( $fields as $id => $field ){
+        $val = $field['value'];
+        if ( is_array($val) ) $val = wp_json_encode($val);
+        update_post_meta( $intake_id, sanitize_key($id), sanitize_textarea_field((string) $val) );
+    }
+
+    if ( $service_product_id ) {
+        update_post_meta( $intake_id, '_service_product_id', $service_product_id );
+    }
+
+    // Fäst intake på varukorgsrad om möjligt
+    if ( $cart_key && $service_product_id && WC()->cart ) {
+        $cart = WC()->cart->get_cart();
+        if ( isset($cart[$cart_key]) ) {
+            $cart[$cart_key]['service_intake_id'] = $intake_id;
+            WC()->cart->cart_contents = $cart;
+            WC()->cart->set_session();
+        } else {
+            update_post_meta($intake_id, '_unattached_reason', 'cart_item_not_found');
+        }
+    } else {
+        update_post_meta($intake_id, '_unattached_reason', 'no_cart_context');
+    }
+}, 10, 2 );
+
+/* -------------------------------------------------------------
+   CPT för intakes (admin)
+------------------------------------------------------------- */
+add_action('init', function(){
+    register_post_type('service_intake',[
+        'label'     => 'Serviceintakes',
+        'public'    => false,
+        'show_ui'   => true,
+        'supports'  => ['title','custom-fields'],
+        'menu_icon' => 'dashicons-clipboard',
+    ]);
+});
+
+/* -------------------------------------------------------------
+   Markera tjänster som är kopplade till produkt (skippar intake)
+   – era upsell-länkar skickar ?fmj_service_attached=1
+------------------------------------------------------------- */
+add_filter('woocommerce_add_cart_item_data', function( $data, $product_id, $variation_id ){
+    if ( ! empty($_REQUEST['fmj_service_attached']) ) {
+        $data['service_attached'] = 1;
+    }
+    if ( ! empty($_REQUEST['fmj_parent_product_id']) ) {
+        $data['parent_product_id'] = absint($_REQUEST['fmj_parent_product_id']);
+    }
+    return $data;
+}, 10, 3);
+
+/* -------------------------------------------------------------
+   Admin: länk under orderraden till intake
+------------------------------------------------------------- */
+add_action('woocommerce_after_order_itemmeta', function( $item_id, $item, $product ){
+    if ( is_admin() ) {
+        $intake_id = $item->get_meta('_service_intake_id');
+        if ( $intake_id ) {
+            echo '<p class=""fmj-intake-link""><a href=""'.
+                 esc_url( admin_url('post.php?post='.$intake_id.'&action=edit') ).
+                 '"" target=""_blank"">Öppna serviceintake (#'.intval($intake_id).')</a></p>';
+        }
+    }
+}, 10, 3);
+
+/* -------------------------------------------------------------
+   Metabox i ordervyn: visar alla fält från respektive intake
+   (registrera EN gång via add_meta_boxes_shop_order)
+------------------------------------------------------------- */
+function fmj_render_order_intakes_box( $post ){
+    $order = wc_get_order( $post->ID );
+    if ( ! $order ) return;
+
+    foreach ( $order->get_items('line_item') as $item ) {
+        $intake_id = $item->get_meta('_service_intake_id');
+        if ( ! $intake_id ) continue;
+
+        echo '<h4 style=""margin:8px 0"">'.esc_html($item->get_name()).
+             ' — #'.intval($intake_id).'</h4>';
+        echo fmj_render_intake_fields_list( $intake_id, false );
+        echo '<p><a href=""'.esc_url( admin_url('post.php?post='.$intake_id.'&action=edit') ).
+             '"" target=""_blank"">Öppna intake i admin</a></p>';
+        echo '<hr style=""border:none;border-top:1px solid #ddd;margin:12px 0"">';
+    }
+}
+add_action('add_meta_boxes_shop_order', function(){
+    add_meta_box(
+        'fmj_order_intakes',
+        'Serviceintake-detaljer',
+        'fmj_render_order_intakes_box',
+        'shop_order',
+        'normal',
+        'default'
+    );
+});
+
+/* -------------------------------------------------------------
+   Hjälpare för att rendera fält (hoppar över meta som börjar med ""_"")
+------------------------------------------------------------- */
+if ( ! function_exists('fmj_render_intake_fields_list') ) {
+function fmj_render_intake_fields_list( $intake_id, $plain = false ){
+    $meta = get_post_meta( $intake_id );
+    if ( ! $meta ) return $plain ? '' : '<p><em>Inga fält hittades.</em></p>';
+
+    if ( $plain ){
+        $out = '';
+        foreach ( $meta as $k => $vals ){
+            if ( $k === '' || $k[0] === '_' ) continue;
+            $val = is_array($vals) ? reset($vals) : $vals;
+            $val = fmj_intake_format_val( $val );
+            $label = ucwords( str_replace( ['_','-'], ' ', $k ) );
+            $out .= "" - {$label}: {$val}\n"";
+        }
+        return $out;
+    } else {
+        $html = '<ul style=""margin:0 0 1em 1.2em;padding:0;"">';
+        foreach ( $meta as $k => $vals ){
+            if ( $k === '' || $k[0] === '_' ) continue;
+            $val = is_array($vals) ? reset($vals) : $vals;
+            $val = fmj_intake_format_val( $val );
+            $label = ucwords( str_replace( ['_','-'], ' ', $k ) );
+            $html .= '<li><strong>'.esc_html($label).':</strong> '.esc_html($val).'</li>';
+        }
+        $html .= '</ul>';
+        return $html;
+    }
+}}
+if ( ! function_exists('fmj_intake_format_val') ) {
+function fmj_intake_format_val( $v ){
+    // checkboxar/grupper kan vara JSON – gör dem läsbara
+    if ( is_string($v) ) {
+        $json = json_decode( trim($v), true );
+        if ( json_last_error() === JSON_ERROR_NONE && ( is_array($json) || is_object($json) ) ){
+            return implode(', ', (array) $json);
+        }
+    }
+    return is_scalar($v) ? (string) $v : '';
+}}
+
+/* -------------------------------------------------------------
+   Admin-metabox: visa alla intake-fält på service_intake-posten
+------------------------------------------------------------- */
+add_action('add_meta_boxes', function(){
+    add_meta_box(
+        'fmj_intake_fields',
+        'Intake – fältdetaljer',
+        'fmj_render_intake_meta_box',
+        'service_intake',
+        'normal',
+        'default'
+    );
+});
+function fmj_render_intake_meta_box( $post ){
+    $meta = get_post_meta( $post->ID );
+    if ( ! $meta ){
+        echo '<p><em>Inga fält hittades.</em></p>';
+        return;
+    }
+    echo '<table class=""widefat striped""><tbody>';
+    foreach ( $meta as $k => $vals ){
+        if ( $k === '' || $k[0] === '_' ) continue; // hoppa över interna nycklar
+        $val = is_array($vals) ? reset($vals) : $vals;
+        // JSON → läsbart (checkboxar etc.)
+        $try = json_decode( trim((string) $val), true );
+        if ( json_last_error() === JSON_ERROR_NONE && ( is_array($try) || is_object($try) ) ){
+            $val = implode(', ', (array) $try);
+        }
+        echo '<tr><th style=""width:220px"">'.esc_html($k).'</th><td>'.esc_html((string) $val).'</td></tr>';
+    }
+    echo '</tbody></table>';
+    echo '<p class=""description"">Obs: fält som börjar med ""_"" är interna och visas inte här.</p>';
+}
+
+/* -------------------------------------------------------------
+   E-post: visa serviceintake i adminmailet ""Ny order""
+------------------------------------------------------------- */
+add_action('woocommerce_email_after_order_table','fmj_email_intake_summary',10,4);
+function fmj_email_intake_summary( $order, $sent_to_admin, $plain_text, $email ){
+    // Endast admin och just ""new_order"" (ta bort raden nedan om du vill visa i alla mail)
+    if ( ! $sent_to_admin || ( isset($email->id) && $email->id !== 'new_order' ) ) return;
+
+    foreach ( $order->get_items('line_item') as $item ) {
+        $intake_id = $item->get_meta('_service_intake_id');
+        if ( ! $intake_id ) continue;
+
+        $title = 'Serviceintake – ' . $item->get_name() . ' (#' . intval($intake_id) . ')';
+
+        if ( $plain_text ){
+            echo ""\n=== {$title} ===\n"";
+            echo fmj_render_intake_fields_list( $intake_id, true );
+            echo ""Öppna intake: "" . admin_url('post.php?post='.$intake_id.'&action=edit') . ""\n"";
+        } else {
+            echo '<h3 style=""margin:1em 0 0.5em"">'.esc_html($title).'</h3>';
+            echo '<p><a href=""'.esc_url( admin_url('post.php?post='.$intake_id.'&action=edit') ).'"">Öppna intake i admin</a></p>';
+            echo fmj_render_intake_fields_list( $intake_id, false );
+        }
+    }
+}
+
+/* -------------------------------------------------------------
+   När orderrad skapas: skriv tillbaka order och order_item på intake-posten
+------------------------------------------------------------- */
+add_action('woocommerce_checkout_create_order_line_item', function( $item, $cart_item_key, $values ){
+    if ( empty($values['service_intake_id']) ) return;
+
+    $intake_id = (int) $values['service_intake_id'];
+    $order     = $item->get_order();
+    if ( ! $order ) return;
+
+    update_post_meta( $intake_id, '_order_id',      $order->get_id() );
+    update_post_meta( $intake_id, '_order_item_id', $item->get_id() );
+}, 20, 3);
+
+/* -------------------------------------------------------------
+   Kolumner i Serviceintakes (E-post, Tjänst, Order)
+------------------------------------------------------------- */
+add_filter('manage_service_intake_posts_columns', function( $cols ){
+    $new = [];
+    foreach ( $cols as $k => $v ){
+        $new[$k] = $v;
+        if ( $k === 'title' ){
+            $new['fmj_email']   = 'E-post';
+            $new['fmj_product'] = 'Tjänst';
+            $new['fmj_order']   = 'Order';
+        }
+    }
+    return $new;
+});
+
+add_action('manage_service_intake_posts_custom_column', function( $col, $post_id ){
+    if ( $col === 'fmj_email' ){
+        echo esc_html( get_post_meta($post_id, 'e-post', true) ?: get_post_meta($post_id, 'email', true) );
+    }
+    if ( $col === 'fmj_product' ){
+        $pid = (int) get_post_meta($post_id, '_service_product_id', true);
+        if ( $pid ) echo esc_html( get_the_title($pid) );
+    }
+    if ( $col === 'fmj_order' ){
+        $order_id = (int) get_post_meta($post_id, '_order_id', true);
+        if ( $order_id ){
+            echo '<a href=""'.esc_url( admin_url('post.php?post='.$order_id.'&action=edit') ).'"">#'.intval($order_id).'</a>';
+        } else {
+            echo '–';
+        }
+    }
+}, 10, 2);
+
+/* -------------------------------------------------------------
+   När order skapas: lägg en hjälpmärkning på ordern för snabb lookup i listan
+------------------------------------------------------------- */
+add_action('woocommerce_checkout_create_order_line_item', function( $item, $cart_item_key, $values ){
+    if ( ! empty($values['service_intake_id']) ){
+        $order = $item->get_order();
+        if ( $order ){
+            // spara senaste intake-id som fanns på ordern (enkelt, räcker för kolumnen)
+            $order->update_meta_data('_has_intake_lookup', (int) $values['service_intake_id']);
+        }
+    }
+}, 10, 3);
+
+add_action('woocommerce_checkout_update_order_meta', function( $order_id ){
+    $order = wc_get_order( $order_id );
+    if ( $order ) $order->save();
+});";;;;;;;;;;
+4636;"Ansökan om - del 2 - add to cart func - FUNGERANDE BACKUP - Copy
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;25 september 2025 kl. 15:26;25 september 2025 kl. 23:22;;php;10;;Visa/dölj status för kodblock;
+;"// Woo AJAX endpoint
+add_action('wc_ajax_fmj_add_admin_fee', 'fmj_add_admin_fee');
+add_action('wc_ajax_nopriv_fmj_add_admin_fee', 'fmj_add_admin_fee');
+
+function fmj_add_admin_fee(){
+    if (function_exists('wc_load_cart')) {
+        wc_load_cart();
+    }
+
+    $product_id = absint($_POST['product_id'] ?? 0);
+    if (!$product_id) {
+        wp_send_json_error(['msg' => 'Missing product_id']);
+    }
+
+    $product = wc_get_product($product_id);
+    if (!$product) {
+        wp_send_json_error(['msg' => 'Invalid product']);
+    }
+
+    // Ta reapris om det finns, annars ordinarie pris
+    $base_price = $product->get_sale_price() ?: $product->get_regular_price();
+    $admin_price = round($base_price * 0.2, 2);
+
+    // Lägg adminavgift i varukorgen
+    $cart_item_key = WC()->cart->add_to_cart(FMJ_ADMIN_FEE_PRODUCT_ID, 1, 0, [], [
+        'linked_product_id'   => $product_id,
+        'linked_product_name' => $product->get_name(),
+        'linked_admin_price'  => $admin_price,
+    ]);
+
+    if ($cart_item_key && isset(WC()->cart->cart_contents[$cart_item_key])){
+        // Sätt priset på själva varan i varukorgen
+        WC()->cart->cart_contents[$cart_item_key]['data']->set_price($admin_price);
+        WC()->cart->set_session();
+        wp_send_json_success(['msg' => 'Adminavgift tillagd']);
+    }
+
+    wp_send_json_error(['msg' => 'Kunde inte lägga till adminavgift']);
+}
+
+// Ändra namn i varukorgen/kassan → inkludera produktnamn och belopp
+// Ändra namn i varukorgen/kassan → inkludera bara produktnamn
+add_filter('woocommerce_cart_item_name', function($product_name, $cart_item, $cart_item_key){
+    if (isset($cart_item['linked_product_name'])) {
+        $product_name = sprintf(
+            'Administrationsavgift för %s',
+            esc_html($cart_item['linked_product_name'])
+        );
+    }
+    return $product_name;
+}, 10, 3);
+// Säkerställ att rätt pris används vid totals (även i kassa, order, mejl)
+add_action('woocommerce_before_calculate_totals', function($cart){
+    if (is_admin() && !defined('DOING_AJAX')) return;
+
+    foreach ($cart->get_cart() as $cart_item_key => $cart_item){
+        if (!empty($cart_item['linked_product_id']) && !empty($cart_item['linked_admin_price'])){
+            // Tvinga priset på adminavgiften att vara rätt
+            $cart_item['data']->set_price($cart_item['linked_admin_price']);
+        }
+    }
+});";;;;;;;;;;
+4608;"JS del 2 administrationsavgift (submit_success)
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;25 september 2025 kl. 10:56;25 september 2025 kl. 12:33;;js;10;;Visa/dölj status för kodblock;
+;"jQuery(document).on(""submit_success"", function(event, response, $form){
+  console.log(""🔥 Licensform skickad!"");
+
+  const productId = document.querySelector("".fmj-apply-btn"")?.dataset?.productId || null;
+  if (!productId){
+    console.warn(""❌ Ingen productId hittades"");
+    return;
+  }
+
+  jQuery.post(""/?wc-ajax=fmj_add_admin_fee"", { product_id: productId })
+    .done(function(res){
+      console.log(""✅ Woo AJAX svar:"", res);
+      if(res.success){
+        jQuery(document.body).trigger(""wc_fragment_refresh""); // uppdatera minicart
+      } else {
+        console.error(""⚠️ Misslyckades:"", res);
+      }
+    })
+    .fail(function(err){
+      console.error(""❌ AJAX fail:"", err);
+    });
+});";;;;;;;;;;
+4603;"FMJ License Intake (popup-flöde)
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Site Wide Body;25 september 2025 kl. 09:43;25 september 2025 kl. 10:22;;js;10;;Visa/dölj status för kodblock;
+;"document.addEventListener(""click"", function(e){
+  const btn = e.target.closest("".fmj-apply-btn"");
+  if (!btn) return;
+
+  e.preventDefault();
+
+  // Öppna popup
+  if (window.elementorProFrontend?.modules?.popup){
+    elementorProFrontend.modules.popup.showPopup({ id: 4251 });
+  } else {
+    console.warn(""⚠️ Elementor Popup API kunde inte laddas."");
+    return;
+  }
+
+  // Debug: logga ut information om produkten
+  const productId    = btn.dataset.productId || """";
+  const productTitle = document.querySelector("".product_title"")?.innerText || """";
+  const productSKU   = document.querySelector("".sku"")?.innerText || """";
+
+  console.log(""🔔 Ansök om klickad →"", {
+    productId: productId,
+    productTitle: productTitle,
+    productSKU: productSKU
+  });
+
+  // Extra: vänta en liten stund och logga vad popupens formulärfält innehåller
+  setTimeout(() => {
+    const popup = document.querySelector('#elementor-popup-modal-4251');
+    if (popup){
+      const titleField = popup.querySelector('input[name=""produkt""]');
+      const skuField   = popup.querySelector('input[name=""product_sku""]');
+      console.log(""📦 Popup-fält status:"", {
+        produkt: titleField ? titleField.value : ""❌ hittades inte"",
+        sku: skuField ? skuField.value : ""❌ hittades inte""
+      });
+    }
+  }, 600);
+});";;;;;;;;;;
+4557;"FMJ – Userdata till JS
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;23 september 2025 kl. 22:19;23 september 2025 kl. 22:59;;php;10;;Visa/dölj status för kodblock;
+;"/*
+ * FMJ – Exponera inloggad användares profilfält till JS
+ */
+if (!defined('ABSPATH')) exit;
+
+add_action('wp_head', function(){
+    if (!is_user_logged_in()) return;
+    $u = wp_get_current_user();
+    $meta = [
+        'first_name'       => get_user_meta($u->ID, 'first_name', true),
+        'last_name'        => get_user_meta($u->ID, 'last_name', true),
+        'email'            => $u->user_email,
+        'phone'            => get_user_meta($u->ID, 'billing_phone', true),
+        'billing_company'  => get_user_meta($u->ID, 'billing_company', true),
+        'billing_address_1'=> get_user_meta($u->ID, 'billing_address_1', true),
+        'billing_postcode' => get_user_meta($u->ID, 'billing_postcode', true),
+        'billing_city'     => get_user_meta($u->ID, 'billing_city', true),
+        'billing_country'  => get_user_meta($u->ID, 'billing_country', true),
+    ];
+    $safe = [];
+    foreach($meta as $k=>$v){ $safe[$k] = is_scalar($v) ? wp_strip_all_tags($v) : ''; }
+    echo '<script>window.fmjCurrentUser = '.wp_json_encode($safe).';</script>';
+});
+/*
+ * FMJ – Global autofyll av formulärfält (name, phone, email)
+ */
+if (!defined('ABSPATH')) exit;
+
+add_action('wp_footer', function(){
+    ?>
+    <script>
+    document.addEventListener('DOMContentLoaded', function(){
+      if (!window.fmjCurrentUser) return;
+
+      // Kör när en Elementor-popup öppnas
+      jQuery(document).on('elementor/popup/show', function(){
+        setTimeout(function(){
+          var form = document.querySelector('.elementor-popup-modal form');
+          if (!form) return;
+          var u = window.fmjCurrentUser;
+
+          var fName  = form.querySelector('input[name=""form_fields[name]""]');
+          var fPhone = form.querySelector('input[name=""form_fields[phone]""]');
+          var fEmail = form.querySelector('input[name=""form_fields[email]""]');
+
+          if (fName && u.first_name) fName.value = u.first_name + (u.last_name ? ' ' + u.last_name : '');
+          if (fPhone && u.phone) fPhone.value = u.phone;
+          if (fEmail && u.email) fEmail.value = u.email;
+        }, 150);
+      });
+    });
+    </script>
+    <?php
+});";;;;;;;;;;
+4536;"Karusell override JS - Copy - Copy - Copy
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidfot för hela webbplatsen;23 september 2025 kl. 20:18;23 september 2025 kl. 21:08;;js;10;;Visa/dölj status för kodblock;
+;"function syncEAELCards() {
+  // 1. Begränsa titeln till 3 rader + ""...""
+  document.querySelectorAll('.eael-product-carousel .woocommerce-loop-product__title').forEach(el => {
+    el.style.overflow = 'hidden';
+    el.style.textOverflow = 'ellipsis';
+    el.style.display = '-webkit-box';
+    el.style.webkitBoxOrient = 'vertical';
+    el.style.webkitLineClamp = '3';
+    el.style.minHeight = '4.5em'; // ~3 rader
+  });
+
+  // 2. Synka bildhöjd
+  const imageWraps = document.querySelectorAll('.product-image-wrap');
+  let maxImage = 0;
+  imageWraps.forEach(w => {
+    w.style.height = 'auto';
+    const h = w.offsetHeight;
+    if (h > maxImage) maxImage = h;
+  });
+  imageWraps.forEach(w => {
+    w.style.height = maxImage + 'px';
+  });
+
+  console.log(`✅ EAEL: Bildhöjd synkad till ${maxImage}px`);
+}
+
+// Kör endast när karusell finns i DOM (väntar automatiskt)
+const observer = new MutationObserver(() => {
+  if (document.querySelector('.eael-product-carousel .woocommerce-loop-product__title')) {
+    observer.disconnect();
+    syncEAELCards();
+  }
+});
+
+observer.observe(document.body, { childList: true, subtree: true });
+function syncEAELCards() {
+  // === 1. Bildhöjd ===
+  const imageWraps = document.querySelectorAll('.product-image-wrap');
+  let maxImg = 0;
+  imageWraps.forEach(w => {
+    w.style.height = 'auto';
+    const h = w.offsetHeight;
+    if (h > maxImg) maxImg = h;
+  });
+  imageWraps.forEach(w => {
+    w.style.height = maxImg + 'px';
+  });
+
+  console.log(`🖼️ Synkad bildhöjd till ${maxImg}px`);
+}
+
+// Vänta tills ALLT (även bilder) är laddat
+window.addEventListener('load', () => {
+  syncEAELCards();
+});";;;;;;;;;;
+4534;"FMJ – Woo Product Carousel Equal Height - Copy
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;23 september 2025 kl. 11:48;4 oktober 2025 kl. 18:44;;css;10;;Visa/dölj status för kodblock;
+;"/* === EAEL Produktkort Styling === */
+
+/* 1. Grundlayout för alla kort */
+.eael-product-carousel .product-details-wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 140px; /* Mindre än innan */
+  padding-bottom: 0.5em;
+}
+
+/* 2. Produktnamn – line clamp fix */
+.eael-product-carousel .woocommerce-loop-product__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: 1.3em;
+  max-height: 4em;
+  flex-grow: 0;
+}
+
+/* 3. Pris längst ner */
+.eael-product-carousel .price {
+  margin-top: auto;
+  padding-top: 0.5em;
+}
+
+/* 4. Zoom-effekt på bild */
+.eael-product-carousel .woocommerce-loop-product__link img {
+  transition: transform 0.3s ease;
+}
+.eael-product-carousel .woocommerce-loop-product__link:hover img {
+  transform: scale(1.05);
+}
+.eael-product-carousel .woocommerce-loop-product__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+
+  line-height: 1.3em;
+  max-height: calc(1.3em * 3); /* Max 3 rader */
+  height: calc(1.3em * 3);      /* För vissa browsers */
+  min-height: calc(1.3em * 3);  /* För att behålla spacing */
+
+  flex-grow: 0;
+}
+
+/* 5. ""Lägg till i varukorg"" knapp (EAEL Product Carousel) */
+.eael-product-carousel .eael-cart .cart_button,
+.eael-product-carousel .eael-cart .add_to_cart_button {
+  background: #678768;           /* FMJ-grön enligt önskemål */
+  color: #F3F3F3;                /* ljus text på mörk knapp */
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  transition: all 0.25s ease;
+  padding: 0.65em 1.25em;
+}
+
+.eael-product-carousel .eael-cart .cart_button:hover,
+.eael-product-carousel .eael-cart .add_to_cart_button:hover {
+  background: #D3C269;           /* hover-guld */
+  color: #F3F3F3;                   /* mörk text för bättre kontrast på ljus bakgrund */
+  transform: translateY(-2px);
+}
+
+/* EAEL overlay icons */
+.eael-product-carousel .icons-wrap a.button {
+  background: #678768 !important;
+  color: #F3F3F3 !important;
+  border-radius: 6px;
+}
+
+.eael-product-carousel .icons-wrap a.button:hover {
+  background: #D3C269 !important;
+  color: #F3F3F3 !important; /* eller #F3F3F3 beroende på kontrast */
+}";;;;;;;;;;
+4096;"CSS för formuläruppmaning i minivarukorg / varukorg - Tjänster utan produktkoppling
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;11 september 2025 kl. 00:25;15 september 2025 kl. 13:26;;css;10;;Visa/dölj status för kodblock;
+;"/* BAS: gäller både varukorg, kassa och minivarukorg */
+.fmj-intake-btn,
+.button.fmj-intake-btn {                 /* täcker ifall temat fortfarande ger .button */
+  background:#cc3a3a !important;
+  color:#fff !important;
+  border:none !important;
+  padding:6px 10px;
+  border-radius:4px;
+  font-size:12px;
+  line-height:1.2;
+  text-decoration:none !important;
+}
+.fmj-intake-btn:hover,
+.button.fmj-intake-btn:hover{
+  background:#b93232 !important;
+  color:#fff !important;
+}
+
+/* Minivarukorg: fullbredd + liten marginal */
+.woocommerce-mini-cart .fmj-intake-btn{
+  display:block;
+  width:100%;
+  margin-top:6px;
+}
+
+/* Grön status efter inskick */
+.fmj-intake-status.fmj-done{
+  display:inline-block;
+  background:#2faa60;
+  color:#fff;
+  border:none;
+  padding:4px 8px;
+  border-radius:4px;
+  font-size:12px;
+  line-height:1.2;
+}
+/* Göm formens inputs när vi har success, men lämna success-meddelandet synligt */
+.elementor-widget-form.fmj-form-success form{ display:none; }
+.elementor-widget-form.fmj-form-success .elementor-message.elementor-message-success{ display:block; }";;;;;;;;;;
+4093;"FMJ - Service intake JS
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidfot för hela webbplatsen;10 september 2025 kl. 21:41;15 september 2025 kl. 14:19;;js;10;;Visa/dölj status för kodblock;
+;"// ===== FMJ – Service Intake (popup + no-reload finish) =====
+
+// 1) Popup-ID (byt om ditt ID inte är 3691)
+window.FMJ_SERVICE = window.FMJ_SERVICE || { popupId: 3691 };
+
+(function () {
+  // --- Hjälpare ---
+  function closePopupSafe(){
+    try {
+      if (typeof elementorProFrontend !== 'undefined' &&
+          elementorProFrontend.modules &&
+          elementorProFrontend.modules.popup) {
+        elementorProFrontend.modules.popup.closePopup();
+      }
+    } catch(e){}
+  }
+
+  function openPopupWithData(cartKey, productId) {
+    window._fmjSvcData = { cartKey: cartKey, productId: productId };
+    if (window.elementorProFrontend &&
+        elementorProFrontend.modules &&
+        elementorProFrontend.modules.popup) {
+      elementorProFrontend.modules.popup.showPopup({ id: FMJ_SERVICE.popupId });
+    } else {
+      alert('Popup-modulen kunde inte laddas.');
+    }
+  }
+
+  // --- Öppna popup från knappar på cart/checkout/minicart ---
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.fmj-intake-btn');
+    if (!btn) return;
+    e.preventDefault();
+    openPopupWithData(btn.dataset.cartKey, btn.dataset.productId);
+  });
+
+  // --- När vår popup visas: fyll hidden-fields i formuläret ---
+  jQuery(window).on('elementor/popup/show', function (_event, id) {
+    if (parseInt(id, 10) !== parseInt(FMJ_SERVICE.popupId, 10)) return;
+
+    var data  = window._fmjSvcData || {};
+    var $wrap = jQuery('.elementor-popup-modal');
+
+    // cart_item_key
+    $wrap.find('input[name=""cart_item_key""], input[name=""form_fields[cart_item_key]""]')
+         .val(data.cartKey || '')
+         .trigger('input').trigger('change');
+
+    // service_product_id
+    $wrap.find('input[name=""service_product_id""], input[name=""form_fields[service_product_id]""]')
+         .val(data.productId || '')
+         .trigger('input').trigger('change');
+
+    // debug (valfritt)
+    // console.log('[FMJ] filled:', data.cartKey, data.productId);
+  });
+
+  // --- Intercept: ""Fortsätt till kassan"" på VARUKORGEN om intake saknas ---
+  document.addEventListener('click', function (e) {
+    if (!document.body.classList.contains('woocommerce-cart')) return;
+
+    var proceed = e.target.closest('.wc-proceed-to-checkout .checkout-button');
+    if (!proceed) return;
+
+    var missingBtn = document.querySelector('.fmj-intake-btn');
+    if (!missingBtn) return; // allt ok → tillåt
+
+    e.preventDefault();
+    openPopupWithData(missingBtn.dataset.cartKey, missingBtn.dataset.productId);
+  }, true);
+
+  // --- Intercept: ""Till kassan"" i MINICART om intake saknas ---
+  document.addEventListener('click', function (e) {
+    var proceedMini = e.target.closest('.woocommerce-mini-cart__buttons .checkout');
+    if (!proceedMini) return;
+
+    var firstMissingMini = document.querySelector('.woocommerce-mini-cart .fmj-intake-btn');
+    if (!firstMissingMini) return; // allt ok
+
+    e.preventDefault();
+    openPopupWithData(firstMissingMini.dataset.cartKey, firstMissingMini.dataset.productId);
+  }, true);
+
+  // --- Efter lyckad inlämning i Elementor-formet (global & robust) ---
+  jQuery(window).on('elementor-pro/forms/submit_success', function (_evt, _response, $form) {
+    // skydda mot dubletter per forminstans
+    if ($form && $form.data('fmj-done')) return;
+    if ($form) $form.data('fmj-done', true);
+
+    // 1) Hämta cart_key från hidden field (eller från senaste öppning)
+    var cartKey = null;
+    if ($form && $form.length) {
+      var $keyField = $form.find('input[name=""cart_item_key""], input[name=""form_fields[cart_item_key]""]');
+      cartKey = $keyField.length ? $keyField.val() : null;
+    }
+    if (!cartKey && window._fmjSvcData) cartKey = window._fmjSvcData.cartKey || null;
+
+    // 2) Byt alla knappar för just denna cart-rad till ""✅ Service-underlag ifyllt""
+    if (cartKey){
+      document.querySelectorAll('.fmj-intake-btn[data-cart-key=""'+ cartKey +'""]').forEach(function(btn){
+        var done = document.createElement('span');
+        done.className  = 'fmj-intake-status fmj-done';
+        done.textContent = '✅ Service-underlag ifyllt';
+        btn.replaceWith(done);
+      });
+    }
+
+    // 3) WooCommerce UI → uppdatera fragments (minicart, totals, mm)
+    jQuery(document.body).trigger('wc_fragment_refresh');
+    jQuery(document.body).trigger('updated_wc_div');
+
+    // 4) Visa Elementors success-state (göm inputs, visa success-ruta)
+    if ($form && $form.length){
+      var $widget = $form.closest('.elementor-widget-form');
+      $widget.addClass('fmj-form-success');
+    }
+
+    // 5) Stäng popupen efter kort paus (du kan även ha ""Popup → Stäng"" som Action)
+    setTimeout(closePopupSafe, 600);
+
+    // 6) (valfritt) Scrolla till nästa ofyllda tjänst i varukorgen
+    // var nextBtn = document.querySelector('.fmj-intake-btn');
+    // if (nextBtn && nextBtn.scrollIntoView) nextBtn.scrollIntoView({block:'center', behavior:'smooth'});
+  });
+})();";;;;;;;;;;
+3916;"Checkbox tjänster JS
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;9 september 2025 kl. 16:57;9 september 2025 kl. 18:29;;js;10;;Visa/dölj status för kodblock;
+;"document.addEventListener('DOMContentLoaded', function () {
+  if (!document.body.classList.contains('single-product')) return;
+
+  const box = document.querySelector('#fmj-cart-services');
+  const btn = document.querySelector('.single_add_to_cart_button');
+  if (!box || !btn) return;
+
+  // Hitta rätt form robust (variabel/enkel produkt, custom tema etc.)
+  const form = btn.closest('form') || document.querySelector('form.cart') || document.querySelector('form.variations_form');
+  if (!form) return;
+
+  function syncHiddenInputs() {
+    // rensa ev. tidigare kloner
+    form.querySelectorAll('input[name=""fmj_services[]""][data-fmj-cloned=""1""], input[name=""_fmj_services_nonce""][data-fmj-cloned=""1""]').forEach(el => el.remove());
+
+    // klona valda tjänster
+    box.querySelectorAll('input[name=""fmj_services[]""]:checked').forEach(src => {
+      const hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = 'fmj_services[]';
+      hidden.value = src.value;
+      hidden.setAttribute('data-fmj-cloned','1');
+      form.appendChild(hidden);
+    });
+
+    // klona nonce
+    const nonce = box.querySelector('input[name=""_fmj_services_nonce""]');
+    if (nonce) {
+      const n = document.createElement('input');
+      n.type = 'hidden';
+      n.name = '_fmj_services_nonce';
+      n.value = nonce.value;
+      n.setAttribute('data-fmj-cloned','1');
+      form.appendChild(n);
+    }
+  }
+
+  // fånga både submit och knapp-klick (AJAX-teman)
+  form.addEventListener('submit', syncHiddenInputs);
+  btn.addEventListener('click', function(){ setTimeout(syncHiddenInputs, 0); });
+});";;;;;;;;;;
+3910;"FMJ: Tjänstebox + kopplad korglogik
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;9 september 2025 kl. 15:51;9 september 2025 kl. 18:59;;php;10;;Visa/dölj status för kodblock;
+;"// === KONFIG ===
+if (!defined('FMJ_USE_HOOK')) {
+    define('FMJ_USE_HOOK', false); // vi kör shortcode-placering
+}
+
+/** Hjälpare */
+if (!function_exists('fmj_get_recommended_services')) {
+    function fmj_get_recommended_services($product_id) {
+        $services = [];
+        if (function_exists('get_field')) {
+            $hide_auto = get_field('product_hide_auto_suggestions', $product_id);
+            if ($hide_auto) return [];
+            $prod_services = (array) get_field('product_recommended_services', $product_id);
+            $prod_services = array_filter(array_map('intval', $prod_services));
+            if (!empty($prod_services)) return array_values(array_unique($prod_services));
+            $rules = get_field('category_to_services', 'option');
+            if (!empty($rules) && is_array($rules)) {
+                $cats = wp_get_post_terms($product_id, 'product_cat', ['fields' => 'ids']);
+                $cats = array_map('intval', (array) $cats);
+                foreach ($rules as $row) {
+                    $term_id = isset($row['product_category']) ? intval($row['product_category']) : 0;
+                    $srv_ids = array_filter(array_map('intval', (array) ($row['services'] ?? [])));
+                    if ($term_id && in_array($term_id, $cats, true) && !empty($srv_ids)) {
+                        $services = array_merge($services, $srv_ids);
+                    }
+                }
+            }
+        }
+        return array_values(array_unique(array_filter($services)));
+    }
+}
+if (!function_exists('fmj_is_valid_product')) {
+    function fmj_is_valid_product($product_id) {
+        $product = wc_get_product($product_id);
+        return ($product && $product->is_purchasable());
+    }
+}
+
+// UI: Cart Service Box (checkboxar)
+if (!function_exists('fmj_render_cart_service_box_html')) {
+    function fmj_render_cart_service_box_html($product_id = 0) {
+        // Rendera max 1 gång per sida
+        static $fmj_cart_box_rendered = false;
+        if ($fmj_cart_box_rendered) return '';
+
+        if (!is_product()) return '';
+
+        if (!$product_id) {
+            global $product;
+            if (empty($product)) return '';
+            $product_id = $product->get_id();
+        }
+
+        $service_ids = fmj_get_recommended_services($product_id);
+        if (empty($service_ids)) return '';
+
+        $fmj_cart_box_rendered = true;
+
+        $html  = '<div id=""fmj-cart-services"" class=""fmj-service-box"" style=""margin:1rem 0 1.25rem 0;padding:0.75rem;border:1px solid rgba(255,255,255,.12);border-radius:10px;"">';
+        $html .= '<div style=""font-weight:600;margin-bottom:0.5rem;"">Lägg till tjänster (valfritt)</div>';
+        $html .= wp_nonce_field('fmj_services_nonce', '_fmj_services_nonce', true, false);
+        $html .= '<div class=""fmj-service-list"" style=""display:grid;grid-template-columns:1fr;gap:.35rem;"">';
+
+        foreach ($service_ids as $sid) {
+            if (!fmj_is_valid_product($sid)) continue;
+            $sp = wc_get_product($sid);
+            $price = $sp->get_price_html();
+            $name  = wp_kses_post($sp->get_name());
+
+            $html .= '<label style=""display:flex;align-items:center;gap:.5rem;"">';
+            $html .= '<input type=""checkbox"" name=""fmj_services[]"" value=""'.esc_attr($sid).'"" />';
+            $html .= '<span style=""display:inline-flex;flex-direction:column;line-height:1.25;"">';
+            $html .= '<span>'.$name.'</span>';
+            if ($price) $html .= '<span style=""opacity:.8;font-size:.9em;"">'.$price.'</span>';
+            $html .= '</span></label>';
+        }
+
+        $html .= '</div></div>';
+        return $html;
+    }
+}
+add_shortcode('fmj_checkbox_service_box', function($atts){
+    $a = shortcode_atts(['product_id' => 0], $atts, 'fmj_checkbox_service_box');
+    return fmj_render_cart_service_box_html((int)$a['product_id']);
+});
+
+/** Korglogik: lägg till valda tjänster som barn med qty = produktens qty vid add-to-cart */
+add_action('woocommerce_add_to_cart', function($cart_item_key, $product_id, $quantity, $variation_id, $variation, $cart_item_data) {
+
+    // Undvik rekursion: kör inte för tjänstraderna själva
+    if (!empty($cart_item_data['fmj_is_service'])) return;
+
+    // Endast när vår checkbox-box postas
+    if (empty($_POST['_fmj_services_nonce']) || !wp_verify_nonce($_POST['_fmj_services_nonce'], 'fmj_services_nonce')) return;
+
+    // Valda tjänster
+    $selected = isset($_POST['fmj_services']) ? array_filter(array_map('intval', (array) $_POST['fmj_services'])) : [];
+    if (!$selected) return;
+
+    // Lägg in tjänsterna kopplade till föräldern (qty startar som produktens qty)
+    $parent_key = $cart_item_key;
+    $parent_qty = max(1, (int) $quantity);
+
+    foreach ($selected as $sid) {
+        if (!fmj_is_valid_product($sid)) continue;
+        WC()->cart->add_to_cart($sid, $parent_qty, 0, [], [
+            'fmj_attached_to' => $parent_key,
+            'fmj_is_service'  => true,
+        ]);
+    }
+}, 10, 6);
+
+/** Varukorg: visa ""Kopplad till"" och styleklass */
+add_filter('woocommerce_get_item_data', function($item_data, $cart_item){
+    if (!empty($cart_item['fmj_is_service']) && !empty($cart_item['fmj_attached_to'])) {
+        $parent = WC()->cart->get_cart_item($cart_item['fmj_attached_to']);
+        if ($parent && !empty($parent['data'])) {
+            $item_data[] = [
+                'name'  => __('Kopplad till', 'fmj'),
+                'value' => wp_kses_post($parent['data']->get_name()),
+            ];
+        }
+    }
+    return $item_data;
+}, 10, 2);
+add_filter('woocommerce_cart_item_class', function($class, $cart_item){
+    if (!empty($cart_item['fmj_is_service'])) $class .= ' fmj-cart-item--service';
+    return $class;
+}, 10, 2);
+
+/** Ta bort barns tjänster när förälder tas bort */
+add_action('woocommerce_remove_cart_item', function($cart_key, $cart){
+    foreach ($cart->get_cart() as $key => $item) {
+        if (!empty($item['fmj_is_service']) && ($item['fmj_attached_to'] === $cart_key)) {
+            $cart->remove_cart_item($key);
+        }
+    }
+}, 10, 2);
+
+/** Qty-logik: tillåt fritt tjänstantal men kapa vid minskning av förälder */
+add_action('woocommerce_after_cart_item_quantity_update', function($cart_item_key, $qty, $old_qty, $cart){
+    $item = $cart->get_cart_item($cart_item_key);
+    if (!empty($item['fmj_is_service'])) return;               // ändrar bara när föräldern ändras
+    if ((int)$qty >= (int)$old_qty) return;                    // bara när qty minskar
+
+    foreach ($cart->get_cart() as $key => $child) {
+        if (!empty($child['fmj_is_service']) && $child['fmj_attached_to'] === $cart_item_key) {
+            if ((int)$child['quantity'] > (int)$qty) {
+                $cart->set_quantity($key, (int)$qty, false);   // kapa till nya max (ingen totals-refresh här)
+            }
+        }
+    }
+}, 10, 4);
+
+/** Validering: stoppa orphan och säkerställ maxgräns i kassan/uppdatering */
+add_action('woocommerce_check_cart_items', function(){
+    $cart = WC()->cart;
+    $has_orphan = false;
+
+    foreach ($cart->get_cart() as $key => $item) {
+        if (!empty($item['fmj_is_service'])) {
+            $parent = $cart->get_cart_item($item['fmj_attached_to'] ?? '');
+            if (!$parent) { $has_orphan = true; continue; }
+
+            $parent_qty = (int)($parent['quantity'] ?? 0);
+            if ((int)$item['quantity'] > $parent_qty) {
+                $cart->set_quantity($key, $parent_qty, false);
+                wc_add_notice(__('En tjänst justerades eftersom den inte kan överstiga antalet av sin kopplade produkt.', 'fmj'), 'notice');
+            }
+        }
+    }
+
+    if ($has_orphan) {
+        wc_add_notice(__('En eller flera tjänster saknar kopplad produkt. Ta bort dem eller lägg till produkten igen.', 'fmj'), 'error');
+    }
+});
+
+/** Arkiv-CTA */
+add_action('woocommerce_after_shop_loop_item', function(){
+    global $product; if (!$product) return;
+    $pid = $product->get_id();
+    if (!empty(fmj_get_recommended_services($pid))) {
+        echo '<div class=""fmj-archive-service-cta"" style=""margin-top:.25rem;""><a href=""'.esc_url(get_permalink($pid)).'#fmj-cart-services"" class=""button"" style=""padding:.35rem .75rem;font-size:.9em;"">Boka montering / tjänst</a></div>';
+    }
+}, 30);";;;;;;;;;;
+3838;"CSS fmj service box
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;8 september 2025 kl. 00:08;12 september 2025 kl. 14:19;;css;10;;Visa/dölj status för kodblock;
+;".fmj-service-box{border:1px solid #e5e5e5;padding:12px;margin:12px 0;border-radius:8px}
+.fmj-service-box__head{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.fmj-service-box__usp{font-size:.9em;opacity:.8}
+.fmj-service-box__list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fmj-service-box__item{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.fmj-service-box__title{font-weight:600;display:block}
+.fmj-service-box__blurb,.fmj-service-box__lead{display:block;font-size:.9em;opacity:.8}
+/* Färger för Vapentekniker-boxen */
+.fmj-service-box .fmj-service-box__head h2,
+.fmj-service-box .fmj-service-box__title {
+  color: #c2ac38;
+}
+
+.fmj-service-box .fmj-add-service.button {
+  background: #678678 !important;
+  border-color: #678678 !important;
+  color: #fff !important;
+}
+
+.fmj-service-box .fmj-add-service.button:hover,
+.fmj-service-box .fmj-add-service.button:focus {
+  filter: brightness(0.92);
+  box-shadow: 0 0 0 2px rgba(103,134,120,.25);
+}
+
+/* Dölj knappar från [fmj_service_box] på PRODUKTSIDAN */
+body.single-product .fmj-service-box .fmj-add-service.button,
+body.single-product .fmj-service-box .fmj-add-protokoll.button,
+body.single-product .fmj-service-box .fmj-svc-actions .button {
+  display: none !important;
+}
+
+/* Säkerställ att de får synas i varukorg/kassa (t.ex. [fmj_checkout_service_box]) */
+body.woocommerce-cart .fmj-service-box .fmj-add-service.button,
+body.woocommerce-checkout .fmj-service-box .fmj-add-service.button,
+body.woocommerce-cart .fmj-service-box .fmj-add-protokoll.button,
+body.woocommerce-checkout .fmj-service-box .fmj-add-protokoll.button {
+  display: inline-flex !important;
+}";;;;;;;;;;
+3820;"FMJ service box - PHP
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Endast front-end;7 september 2025 kl. 22:52;23 september 2025 kl. 23:33;;php;10;;Visa/dölj status för kodblock;
+;"/**
+ * FMJ Vapentekniker – serviceförslag (shortcode + JS)
+ * Använd [fmj_service_box] (produkt) och [fmj_cart_service_box] (varukorg) i Elementor.
+ * Sätt FMJ_USE_HOOK = true om du vill auto-rendera under köpknappen på produktsidan.
+ */
+if (!defined('FMJ_USE_HOOK')) {
+    define('FMJ_USE_HOOK', false);
+// Rendera max 1 gång per sida
+static $fmj_box_rendered = false;
+if ($fmj_box_rendered) return '';
+}
+
+/* --------- Hämta rekommenderade tjänste-ID:n --------- */
+if (!function_exists('fmj_get_recommended_services')) {
+    function fmj_get_recommended_services($product_id) {
+        if (!function_exists('get_field')) return [];
+        $services = [];
+
+        // 1) Produkt-override
+        $hide_auto = get_field('product_hide_auto_suggestions', $product_id);
+        if ($hide_auto) return [];
+
+        $prod_services = (array) get_field('product_recommended_services', $product_id);
+        $prod_services = array_filter(array_map('intval', $prod_services));
+        if (!empty($prod_services)) return array_values(array_unique($prod_services));
+
+        // 2) Kategori-nivå
+        $terms = wp_get_post_terms($product_id, 'product_cat', ['fields' => 'ids']);
+        if (!is_wp_error($terms) && !empty($terms)) {
+            foreach ($terms as $term_id) {
+                if (get_field('cat_hide_suggestions', 'product_cat_'.$term_id)) continue;
+                foreach ((array) get_field('cat_default_services', 'product_cat_'.$term_id) as $sid) {
+                    $services[] = (int) $sid;
+                }
+            }
+        }
+
+        // 3) Centralt från tjänsteprodukter (auto-targeting via ACF)
+        $tjanster_term = get_term_by('slug', 'tjanster', 'product_cat');
+        if ($tjanster_term) {
+            $q = new WP_Query([
+                'post_type'      => 'product',
+                'post_status'    => 'publish',
+                'posts_per_page' => 200,
+                'no_found_rows'  => true,
+                'tax_query'      => [[
+                    'taxonomy' => 'product_cat',
+                    'field'    => 'term_id',
+                    'terms'    => [$tjanster_term->term_id],
+                ]],
+                'meta_query'     => [[
+                    'key'   => 'service_auto_suggest',
+                    'value' => '1',
+                ]],
+            ]);
+            if ($q->have_posts()) {
+                while ($q->have_posts()) { $q->the_post();
+                    $sid     = get_the_ID();
+                    $applies = array_map('intval', (array) get_field('service_applies_to_categories', $sid));
+                    if (!empty($applies) && array_intersect($applies, (array) $terms)) {
+                        $services[] = (int) $sid;
+                    }
+                }
+                wp_reset_postdata();
+            }
+        }
+
+        return array_values(array_unique(array_filter($services)));
+    }
+}
+
+/* --------- Shortcodes --------- */
+add_action('init', function () {
+    add_shortcode('fmj_ping', fn()=> 'pong');
+
+    add_shortcode('fmj_debug_services', function () {
+        if (!function_exists('is_product') || !is_product()) return 'not product';
+        global $product; if (!$product) return 'no $product';
+        $pid  = $product->get_id();
+        $cats = wp_get_post_terms($pid, 'product_cat', ['fields' => 'names']);
+        $ids  = fmj_get_recommended_services($pid);
+        return 'PID '.$pid.' | cats: '.esc_html(implode(', ', (array) $cats)).' | services: '.esc_html(implode(', ', (array) $ids));
+    });
+
+    add_shortcode('fmj_service_box', 'fmj_render_service_box'); // produkt
+
+    if (FMJ_USE_HOOK) {
+        add_action('woocommerce_after_add_to_cart_button', function () {
+            if (!function_exists('is_product') || !is_product()) return;
+            echo do_shortcode('[fmj_service_box]');
+        });
+    }
+});
+
+/* --------- Render [fmj_service_box] (produkt) --------- */
+function fmj_render_service_box($atts = []) {
+    if (!function_exists('get_field')) return '';
+    if (!function_exists('is_product') || !is_product()) return '';
+    global $product; if (!$product) return '';
+    $pid = $product->get_id();
+// Rendera max 1 gång per sida
+static $fmj_box_rendered = false;
+if ($fmj_box_rendered) return '';
+
+    // Visa inte på själva tjänsteprodukterna
+    if (has_term('tjanster', 'product_cat', $pid)) return '';
+
+    $service_ids = fmj_get_recommended_services($pid);
+    if (empty($service_ids)) return '';
+	$fmj_box_rendered = true;
+
+    // USP från första matchande kategori
+    $usp_text = '';
+    foreach ((array) wp_get_post_terms($pid, 'product_cat', ['fields' => 'ids']) as $tid) {
+        $tusp = get_field('cat_service_usp', 'product_cat_'.$tid);
+        if ($tusp) { $usp_text = $tusp; break; }
+    }
+    $nonce = wp_create_nonce('fmj_add_service');
+
+    ob_start(); ?>
+    <div class=""fmj-service-box"">
+      <div class=""fmj-service-box__head"">
+        <h2>Vapentekniker rekommenderar</h2>
+        <?php if ($usp_text): ?><span class=""fmj-service-box__usp""><?php echo esc_html($usp_text); ?></span><?php endif; ?>
+      </div>
+<ul class=""fmj-service-box__list"">
+<?php foreach ($service_ids as $sid) {
+    $title = get_the_title($sid);
+    $blurb = get_field('service_short_blurb', $sid);
+    $lead  = get_field('service_lead_time', $sid);
+    $label = get_field('service_upsell_label', $sid) ?: 'Lägg till tjänst';
+    $_prod = wc_get_product($sid);
+    $price_html = $_prod ? $_prod->get_price_html() : '';
+    ?>
+    <li class=""fmj-service-box__item"">
+      <div class=""fmj-service-box__info"">
+        <span class=""fmj-service-box__title""><?php echo esc_html($title); ?></span>
+
+        <?php if ($price_html) { ?>
+          <span class=""fmj-service-box__price""><?php echo wp_kses_post($price_html); ?></span>
+        <?php } ?>
+
+        <?php if ($blurb) { ?><span class=""fmj-service-box__blurb""><?php echo esc_html($blurb); ?></span><?php } ?>
+        <?php if ($lead)  { ?><span class=""fmj-service-box__lead"">Ledtid: <?php echo esc_html($lead); ?></span><?php } ?>
+      </div>
+
+      <button type=""button"" class=""button fmj-add-service""
+              data-service=""<?php echo (int) $sid; ?>""
+              data-linked=""<?php echo (int) $pid; ?>""
+              data-nonce=""<?php echo esc_attr($nonce); ?>"">
+        <?php echo esc_html($label); ?>
+      </button>
+    </li>
+<?php } ?>
+</ul>
+    </div>
+    <?php
+    return ob_get_clean();
+}
+
+/* --------- AJAX: rendera serviceboxen i varukorgen igen --------- */
+add_action('wp_ajax_fmj_render_cart_services', 'fmj_ajax_render_cart_services');
+add_action('wp_ajax_nopriv_fmj_render_cart_services', 'fmj_ajax_render_cart_services');
+function fmj_ajax_render_cart_services(){
+    ob_start();
+    echo do_shortcode('[fmj_cart_service_box]');
+    $inner = ob_get_clean();
+    // säkerställ att wrappern finns även här
+    if (strpos($inner, 'id=""fmj-cart-services""') === false) {
+        $inner = '<div id=""fmj-cart-services"">'.$inner.'</div>';
+    }
+    wp_send_json_success(['html' => $inner]);
+}
+
+/* --------- Enqueue JS för produkt + varukorg + kassa (robust) --------- */
+add_action('wp_enqueue_scripts', function () {
+    if ( is_admin() ) return;
+
+    wp_enqueue_script('jquery');
+
+    // Säkert in i JS
+    $ajax_json = wp_json_encode( admin_url('admin-ajax.php') );
+
+    $js = <<<JS
+jQuery(function($){
+  var ajaxURL = (window.wc_add_to_cart_params && window.wc_add_to_cart_params.ajax_url)
+                ? window.wc_add_to_cart_params.ajax_url
+                : {$ajax_json};
+
+  // Rendera om FMJ-tjänsterutan
+  function fmjRefreshCartServices(){
+    var \$wrap = $('#fmj-cart-services');
+    if(!\$wrap.length) return;
+    $.post(ajaxURL, { action: 'fmj_render_cart_services' }, function(resp){
+      if(resp && resp.success && resp.data && resp.data.html){
+        \$wrap.replaceWith(resp.data.html);
+      }
+    });
+  }
+
+  // Uppdatera Woo varukorgens tabell + totals (CART-sidan)
+  function fmjRefreshWooCart(){
+    if (!$('body').hasClass('woocommerce-cart')) return;
+    if (typeof wc_cart_params === 'undefined'){ window.location.reload(); return; }
+    $.ajax({
+      type: 'POST',
+      url: wc_cart_params.wc_ajax_url.toString().replace('%%endpoint%%','get_cart_totals'),
+      success: function(resp){
+        if (resp && resp.fragments){
+          $.each(resp.fragments, function(sel, html){ $(sel).replaceWith(html); });
+          $(document.body).trigger('updated_wc_div');
+        } else { window.location.reload(); }
+      },
+      error: function(){ window.location.reload(); }
+    });
+  }
+
+  // Lägg till tjänst (produkt + varukorg + kassa)
+  $(document).on('click', '.fmj-add-service', function(e){
+    e.preventDefault();
+    var btn = $(this);
+    if(btn.data('loading')) return;
+
+    btn.data('loading', true).prop('disabled', true);
+
+    $.post(ajaxURL, {
+      action: 'fmj_add_service_to_cart',
+      nonce:  btn.data('nonce'),
+      service_id: btn.data('service'),
+      linked_id:  btn.data('linked')
+    }).done(function(resp){
+      if(resp && resp.success){
+        // uppdatera Woo-fragments (minicart mm)
+        $(document.body).trigger('wc_fragment_refresh');
+
+        // CART/KASSA: uppdatera tabell/totals + vår ruta
+        if ($('body').hasClass('woocommerce-cart')) {
+          fmjRefreshWooCart();
+          fmjRefreshCartServices();
+        } else if ($('body').hasClass('woocommerce-checkout')) {
+          $(document.body).trigger('update_checkout');
+          fmjRefreshCartServices();
+        }
+
+        btn.text('Tillagd ✓');
+      } else {
+        alert((resp && resp.data && resp.data.message) ? resp.data.message : 'Något gick fel');
+        btn.prop('disabled', false).data('loading', false);
+      }
+    }).fail(function(xhr){
+      console.log('AJAX fail', xhr.status, xhr.responseText);
+      alert('Fel ('+xhr.status+')');
+      btn.prop('disabled', false).data('loading', false);
+    });
+  });
+
+  // När varukorgen ändras → rendera om vår tjänsteruta
+  $(document.body).on('removed_from_cart updated_cart_totals updated_wc_div wc_cart_emptied wc_fragments_refreshed', function(){
+    fmjRefreshCartServices();
+  });
+
+  // Fallback om tema tar bort rad via länk utan event
+  $(document).on('click', '.woocommerce-cart-form a.remove', function(){
+    setTimeout(function(){ $(document.body).trigger('updated_wc_div'); }, 200);
+  });
+});
+JS;
+
+    wp_add_inline_script('jquery', $js, 'after');
+});
+
+/* --------- Visa koppling i varukorg & order --------- */
+add_filter('woocommerce_get_item_data', function ($item_data, $cart_item) {
+    if (!empty($cart_item['is_service']) && !empty($cart_item['linked_product_id'])) {
+        $linked_title = get_the_title((int) $cart_item['linked_product_id']);
+        if ($linked_title) {
+            $item_data[] = ['name' => 'Tjänst för', 'value' => esc_html($linked_title)];
+        }
+    }
+    return $item_data;
+}, 10, 2);
+
+add_action('woocommerce_checkout_create_order_line_item', function ($item, $cart_key, $values) {
+    if (!empty($values['is_service'])) {
+        $item->add_meta_data('Är tjänst', 'Ja', true);
+    }
+    if (!empty($values['linked_product_id'])) {
+        $pid = (int) $values['linked_product_id'];
+        $item->add_meta_data('Tjänst för produkt-ID', $pid, true);
+        $item->add_meta_data('Tjänst för', get_the_title($pid), true);
+    }
+}, 10, 3);
+
+/* -----------------------------------------------------------
+   CART: samla & visa rekommenderade tjänster i varukorgen
+----------------------------------------------------------- */
+function fmj_collect_cart_service_suggestions() {
+    if ( ! function_exists('WC') || ! WC()->cart ) return [[], []];
+
+    $service_ids = [];
+    $map         = []; // service_id => product_id (för ""Tjänst för"")
+
+    // vilka tjänster ligger redan i varukorgen?
+    $already_in_cart = [];
+    foreach ( WC()->cart->get_cart() as $ci ) {
+        $pid = !empty($ci['variation_id']) ? (int)$ci['variation_id'] : (int)$ci['product_id'];
+        if ( !empty($ci['is_service']) || has_term('tjanster','product_cat',$pid) ) {
+            $already_in_cart[] = $pid;
+        }
+    }
+    $already_in_cart = array_map('intval', $already_in_cart);
+
+    // gå igenom ""vanliga"" rader och hämta förslag
+    foreach ( WC()->cart->get_cart() as $ci ) {
+        $pid = !empty($ci['variation_id']) ? (int)$ci['variation_id'] : (int)$ci['product_id'];
+
+        // hoppa över tjänster i carten
+        if ( !empty($ci['is_service']) || has_term('tjanster','product_cat',$pid) ) {
+            continue;
+        }
+
+        $suggested = fmj_get_recommended_services($pid);
+        if ( empty($suggested) ) continue;
+
+        foreach ($suggested as $sid) {
+            // visa inte om den redan ligger i cart
+            if ( in_array($sid, $already_in_cart, true) ) continue;
+
+            $service_ids[] = (int)$sid;
+            // spara koppling service -> produkt (för ordermetat)
+            if ( empty($map[$sid]) ) $map[$sid] = $pid;
+        }
+    }
+
+    $service_ids = array_values(array_unique(array_filter($service_ids)));
+    return [$service_ids, $map];
+}
+
+/** Shortcode: [fmj_cart_service_box] – varukorg */
+add_shortcode('fmj_cart_service_box', function(){
+    if (!function_exists('WC') || !WC()->cart) {
+        return '<div id=""fmj-cart-services""></div>';
+    }
+
+    list($service_ids, $linkmap) = fmj_collect_cart_service_suggestions();
+    $nonce = wp_create_nonce('fmj_add_service');
+
+    // Tom wrapper om det inte finns några förslag just nu
+    if (empty($service_ids)) {
+        return '<div id=""fmj-cart-services""></div>';
+    }
+
+    ob_start(); ?>
+    <div class=""fmj-service-box"" style=""margin-bottom:16px"">
+      <div class=""fmj-service-box__head"">
+        <h2>Vapentekniker rekommenderar för din varukorg</h2>
+      </div>
+      <ul class=""fmj-service-box__list"">
+        <?php foreach ($service_ids as $sid) {
+            $title  = get_the_title($sid);
+            $blurb  = get_field('service_short_blurb', $sid);
+            $lead   = get_field('service_lead_time', $sid);
+            $label  = get_field('service_upsell_label', $sid) ?: 'Lägg till tjänst';
+            $linked = isset($linkmap[$sid]) ? (int)$linkmap[$sid] : 0;
+
+            $_prod = wc_get_product($sid);
+            $price_html = $_prod ? $_prod->get_price_html() : '';
+            ?>
+            <li class=""fmj-service-box__item"">
+              <div class=""fmj-service-box__info"">
+                <span class=""fmj-service-box__title""><?php echo esc_html($title); ?></span>
+                <?php if ($price_html) { ?>
+                  <span class=""fmj-service-box__price""><?php echo wp_kses_post($price_html); ?></span>
+                <?php } ?>
+                <?php if ($blurb) { ?><span class=""fmj-service-box__blurb""><?php echo esc_html($blurb); ?></span><?php } ?>
+                <?php if ($lead)  { ?><span class=""fmj-service-box__lead"">Ledtid: <?php echo esc_html($lead); ?></span><?php } ?>
+              </div>
+              <button type=""button"" class=""button fmj-add-service""
+                      data-service=""<?php echo (int)$sid; ?>""
+                      data-linked=""<?php echo (int)$linked; ?>""
+                      data-nonce=""<?php echo esc_attr($nonce); ?>"">
+                <?php echo esc_html($label); ?>
+              </button>
+            </li>
+        <?php } ?>
+      </ul>
+    </div>
+    <?php
+    $box = ob_get_clean();
+    return '<div id=""fmj-cart-services"">'.$box.'</div>';
+});
+/* (Valfritt) Visa automatiskt över varukorgen utan Elementor
+add_action('woocommerce_before_cart', function(){
+    echo do_shortcode('[fmj_cart_service_box]');
+}, 5);
+*/";;;;;;;;;;
+3577;"CSS kassa Sticky
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;;3 september 2025 kl. 22:56;3 september 2025 kl. 22:56;;css;10;;Visa/dölj status för kodblock;
+;"/* --- FMJ Checkout: Sticky fix --- */
+
+/* Se till att sticky får rulla mot viewport (ingen scroll-container) */
+.woocommerce-checkout,
+.woocommerce-checkout form.checkout,
+.woocommerce-checkout .elementor,
+.woocommerce-checkout .e-con,
+.woocommerce-checkout .elementor-section {
+  overflow: visible !important;
+}
+
+/* Flex-beteende: barnet får inte vara ""stretch"" */
+#order-sticky {
+  position: sticky;
+  top: 132px;            /* samma offset som din header */
+  align-self: flex-start; /* critical i flex-layout */
+  z-index: 3;             /* ovanför bakgrundsskuggor */
+}
+
+/* Säkerställ att närmsta kolumn inte skapar ny kontext */
+#order-sticky, 
+#order-sticky > * {
+  transform: none;        /* skydd mot motion effects */
+}
+
+/* Om högerkolumnen av misstag får overflow */
+.woocommerce-checkout [class*=""order""] .e-con, 
+.woocommerce-checkout [class*=""order""] .elementor-widget-wrap {
+  overflow: visible !important;
+}";;;;;;;;;;
+3262;"Header search CSS
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;1 september 2025 kl. 02:53;15 november 2025 kl. 18:08;;css;10;;Visa/dölj status för kodblock;
+;"/* Dölj sökfältet initialt */
+.header-search-bar {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(10px); /* liten förskjutning om du vill */
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+}
+
+/* När aktiv – visa sökfältet */
+.header-search-bar.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+/* Justerar höjden på inputfältet */
+.header-search-bar input[type=""search""],
+.header-search-bar input[type=""text""] {
+  height: 40px !important; /* Matchar ikonens höjd – justera vid behov */
+  padding: 0 12px !important;
+  font-size: 14px;
+  line-height: 1;
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+/* Tablet & mobil – gör sökfältet till en overlay med tydlig bredd */
+@media (max-width: 1024px) {
+  .header-search-bar {
+    position: fixed;
+    top: 64;                 /* ev. justera till under headern, t.ex. 64px */
+    left: 0;
+    right: 0;
+    z-index: 9999;
+    justify-content: center;
+    padding: 0.75rem 1rem;
+    /*background: #FFFF;    /* FMJ-bakgrund, ändra om du vill */
+  }
+
+  .header-search-bar.visible {
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  .header-search-bar form {
+    width: 100%;
+    max-width: 460px;
+  }
+}";;;;;;;;;;
+3242;"Sökfält header JS
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;1 september 2025 kl. 01:55;15 november 2025 kl. 17:13;;js;10;;Visa/dölj status för kodblock;
+;"document.addEventListener(""DOMContentLoaded"", function () {
+  const searchWrapper = document.querySelector("".header-search-bar"");
+  if (!searchWrapper) return;
+
+  const searchInput = searchWrapper.querySelector(""input[type='search'], input[type='text']"");
+  const toggles = document.querySelectorAll("".header-search-toggle"");
+
+  if (!toggles.length) return;
+
+  // Öppna/stäng sökfält
+  const openSearch = (e) => {
+    e.stopPropagation();
+    searchWrapper.classList.toggle(""visible"");
+
+    if (searchWrapper.classList.contains(""visible"") && searchInput) {
+      setTimeout(() => searchInput.focus(), 50);
+    }
+  };
+
+  toggles.forEach((btn) => {
+    btn.addEventListener(""click"", openSearch);
+  });
+
+  // Stäng när man klickar utanför
+  document.addEventListener(""click"", (e) => {
+    if (!searchWrapper.contains(e.target) && ![...toggles].some(t => t.contains(e.target))) {
+      searchWrapper.classList.remove(""visible"");
+    }
+  });
+
+  // Stäng med Esc
+  document.addEventListener(""keydown"", (e) => {
+    if (e.key === ""Escape"") {
+      searchWrapper.classList.remove(""visible"");
+    }
+  });
+});";;;;;;;;;;
+3156;"Kodblock utan namn
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;28 augusti 2025 kl. 08:51;28 augusti 2025 kl. 08:51;;php;10;;Visa/dölj status för kodblock;
+;"add_filter('woocommerce_is_checkout', function($is_checkout){
+  if ($is_checkout) return true;
+  // Byt 'kassa' mot din kassasidas slugg eller kontrollera med ID
+  return is_page('kassa-fmj');
+});";;;;;;;;;;
+3020;"Kodblock utan namn
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;27 augusti 2025 kl. 23:58;27 augusti 2025 kl. 23:58;;php;10;;Visa/dölj status för kodblock;
+;"// FMJ: Ny ren widget-yta för butiksfilter
+add_action('widgets_init', function () {
+  register_sidebar([
+    'name'          => 'Shop Filters – Ny',
+    'id'            => 'shop-filters-ny',
+    'description'   => 'Ren widget-yta för FMJ:s butiksfilter',
+    'before_widget' => '<section id=""%1$s"" class=""widget %2$s"">',
+    'after_widget'  => '</section>',
+    'before_title'  => '<h5 class=""widget-title"">',
+    'after_title'   => '</h5>',
+  ]);
+});";;;;;;;;;;
+2811;"Register Shop Filters Sidebar
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Kör överallt;24 augusti 2025 kl. 02:33;27 augusti 2025 kl. 22:14;;php;10;;Visa/dölj status för kodblock;
+;"// Registrera widget-yta för butikens filter (Hello Elementor saknar egna)
+add_action('widgets_init', function () {
+  register_sidebar([
+    'name'          => 'Shop Filters',
+    'id'            => 'shop-filters',
+    'description'   => 'Widgets för produktfilter på arkivsidor',
+    'before_widget' => '<div id=""%1$s"" class=""widget %2$s"">',
+    'after_widget'  => '</div>',
+    'before_title'  => '<h3 class=""widget-title"">',
+    'after_title'   => '</h3>',
+  ]);
+});";;;;;;;;;;
+82;"Sections & Spacing
+Redigera | Lägg i papperskorgen | Duplicera";MannyFMJ2025;Sidhuvud för hela webbplatsen;12 augusti 2025 kl. 23:49;14 augusti 2025 kl. 14:43;;css;10;;;
+;"/* SoT: Layout — Sections & Spacing
+   Version: 2025-08-12
+   Scope: Endast globala variabler + sektioners paddningar/bredder
+*/
+
+/* =========================
+   Variables (edit here)
+   ========================= */
+:root {
+  /* Global Side Padding (All Sections/Containers) */
+  --fluid-side-padding-min: 1.25rem; /* 20px */
+  --fluid-side-padding-max: 5rem;    /* 80px */
+
+  /* Top/Bottom Padding (by size) */
+  --section-xxl-padding-min: 9.375rem; /* 150px */
+  --section-xxl-padding-max: 10rem;    /* 160px */
+
+  --section-xl-padding-min: 6.875rem;  /* 110px */
+  --section-xl-padding-max: 7.5rem;    /* 120px */
+
+  --section-l-padding-min: 5.625rem;   /* 90px */
+  --section-l-padding-max: 6.25rem;    /* 100px */
+
+  --section-m-padding-min: 5rem;       /* 80px */
+  --section-m-padding-max: 5rem;       /* 80px */
+
+  --section-s-padding-min: 3.75rem;    /* 60px */
+  --section-s-padding-max: 3.75rem;    /* 60px */
+
+  --section-xs-padding-min: 2.5rem;    /* 40px */
+  --section-xs-padding-max: 2.5rem;    /* 40px */
+
+  --section-xxs-padding-min: 1.5rem;   /* 24px */
+  --section-xxs-padding-max: 1.5rem;   /* 24px */
+
+  --section-header-padding-min: 1.25rem; /* 20px */
+  --section-header-padding-max: 1.25rem; /* 20px */
+
+  /* Hero */
+  --section-hero-height: 100vh; /* 100% of viewport height */
+
+  /* Offset for overlay headers */
+  --section-offset-header: 80px;
+
+  /* Narrow widths */
+  --section-narrow: 62.5rem;    /* 1000px */
+  --section-narrow-xs: 45rem;   /* 720px */
+}
+
+/* =========================
+   Section/Container Padding
+   ========================= */
+.section-xxl {
+  padding-top:    clamp(var(--section-xxl-padding-min), 1.087vw + 9.13rem, var(--section-xxl-padding-max));
+  padding-bottom: clamp(var(--section-xxl-padding-min), 1.087vw + 9.13rem, var(--section-xxl-padding-max));
+  padding-left:   clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+  padding-right:  clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+}
+
+.section-xl {
+  padding-top:    clamp(var(--section-xl-padding-min), 1.087vw + 6.63rem, var(--section-xl-padding-max));
+  padding-bottom: clamp(var(--section-xl-padding-min), 1.087vw + 6.63rem, var(--section-xl-padding-max));
+  padding-left:   clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+  padding-right:  clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+}
+
+.section-l {
+  padding-top:    clamp(var(--section-l-padding-min), 1.087vw + 5.38rem, var(--section-l-padding-max));
+  padding-bottom: clamp(var(--section-l-padding-min), 1.087vw + 5.38rem, var(--section-l-padding-max));
+  padding-left:   clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+  padding-right:  clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+}
+
+.section-m {
+  padding-top:    clamp(var(--section-m-padding-min), 0vw + 5rem, var(--section-m-padding-max));
+  padding-bottom: clamp(var(--section-m-padding-min), 0vw + 5rem, var(--section-m-padding-max));
+  padding-left:   clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+  padding-right:  clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+}
+
+.section-s {
+  padding-top:    clamp(var(--section-s-padding-min), 0vw + 3.75rem, var(--section-s-padding-max));
+  padding-bottom: clamp(var(--section-s-padding-min), 0vw + 3.75rem, var(--section-s-padding-max));
+  padding-left:   clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+  padding-right:  clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+}
+
+.section-xs {
+  padding-top:    clamp(var(--section-xs-padding-min), 0vw + 2.5rem, var(--section-xs-padding-max));
+  padding-bottom: clamp(var(--section-xs-padding-min), 0vw + 2.5rem, var(--section-xs-padding-max));
+  padding-left:   clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+  padding-right:  clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+}
+
+.section-xxs {
+  padding-top:    clamp(var(--section-xxs-padding-min), 0vw + 1.5rem, var(--section-xxs-padding-max));
+  padding-bottom: clamp(var(--section-xxs-padding-min), 0vw + 1.5rem, var(--section-xxs-padding-max));
+  padding-left:   clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+  padding-right:  clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+}
+
+.section-header {
+  padding-top:    clamp(var(--section-header-padding-min), 0vw + 1.25rem, var(--section-header-padding-max));
+  padding-bottom: clamp(var(--section-header-padding-min), 0vw + 1.25rem, var(--section-header-padding-max));
+  padding-left:   clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+  padding-right:  clamp(var(--fluid-side-padding-min), 6.522vw + -0.217rem, var(--fluid-side-padding-max)) !important;
+}
+
+/* Fullbleed – lägg denna klass på samma container */
+.section-header-fullbleed {
+  --fluid-side-padding-min: 0;
+  --fluid-side-padding-max: 0;
+}
+
+/* (Valfritt “hårdning” om något annat trycker in padding/max-width) */
+.section-header.section-header--fullbleed,
+.section-header-fullbleed > .e-con-inner {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  max-width: 100% !important;
+}
+
+/* =========================
+   Hero
+   ========================= */
+.section-hero { min-height: var(--section-hero-height) !important; }
+.section-hero .e-con-inner { justify-content: center !important; }
+
+/* =========================
+   Full width sections
+   (refined selector for Elementor)
+   ========================= */
+/* Make inner container span full width and remove side paddings */
+.section-full > .e-con-inner { 
+  max-width: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+/* Legacy sections compatibility */
+.section-full .elementor-container {
+  max-width: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* =========================
+   Narrow sections
+   ========================= */
+.section-narrow  .e-con-inner { max-width: var(--section-narrow)    !important; margin-inline: auto; }
+.section-narrow-xs .e-con-inner { max-width: var(--section-narrow-xs) !important; margin-inline: auto; }
+/* Legacy sections compatibility */
+.section-narrow  .elementor-container   { max-width: var(--section-narrow)    !important; margin-inline: auto; }
+.section-narrow-xs .elementor-container { max-width: var(--section-narrow-xs) !important; margin-inline: auto; }
+
+/* =========================
+   Overlay offset
+   ========================= */
+.section-offset { padding-top: calc(var(--section-offset-header) + var(--section-xxl-padding-min)); }
+.section-full > .e-con-inner { max-width: none !important; padding-left: 0 !important; padding-right: 0 !important; }
+.section-full .elementor-container { max-width: none !important; padding-left: 0 !important; padding-right: 0 !important; }";;;;;;;;;;
